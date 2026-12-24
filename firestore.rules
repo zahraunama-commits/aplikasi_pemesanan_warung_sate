@@ -1,0 +1,297 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model — Warung Sate Ayam Annie (tugaskelompokverzan)
+    // ===============================================================
+    //
+    // Seluruh akses awal WAJIB terautentikasi (request.auth != null).
+    // Tidak ada koleksi yang dibuka untuk publik tanpa login.
+    //
+    // CATATAN PENTING PROMOSI ADMIN:
+    // - Pendaftaran dari aplikasi Flutter SELALU membuat users/{uid}
+    //   dengan role == 'customer'. Client tidak pernah diizinkan membuat
+    //   atau mengubah role menjadi 'admin'.
+    // - Untuk membuat akun admin pertama, ubah field `role` pada dokumen
+    //   `users/{uid}` secara manual melalui Firebase Console menjadi 'admin'.
+    //
+    // CATATAN PENTING TIMESTAMP (Flutter):
+    // - Field `createdAt` (users, orders) dan `updatedAt` (menus) divalidasi
+    //   dengan `== request.time`.
+    // - Oleh karena itu, kode Flutter WAJIB menggunakan
+    //   `FieldValue.serverTimestamp()` saat membuat/memperbarui field tersebut.
+    //   Jangan gunakan `Timestamp.now()` atau `DateTime.now()` dari device,
+    //   karena jam perangkat yang meleset akan ditolak oleh rules.
+    //
+    // Collection: users/{uid}
+    // Document ID: Firebase Auth UID
+    // Fields (exact keys):
+    //   - nama: string (required, 1..100 karakter setelah trim)
+    //   - email: string (required, format email valid, 3..254 karakter, immutable)
+    //   - role: string (required, 'customer' | 'admin', create wajib 'customer', immutable)
+    //   - createdAt: timestamp (required, == request.time saat create, immutable)
+    //
+    // Collection: menus/{menuId}
+    // Document ID: Auto ID
+    // Fields (exact keys):
+    //   - namaMenu: string (required, 1..100 karakter setelah trim)
+    //   - kategori: string (required, 'Utama' | 'Pendamping' | 'Minuman')
+    //   - harga: number (int/float, required, > 0 dan <= 100000000)
+    //   - deskripsi: string (required, 0..500 karakter; string kosong diperbolehkan)
+    //   - isTersedia: bool (required)
+    //   - updatedAt: timestamp (required, == request.time saat create & update)
+    //
+    // Collection: orders/{orderId}
+    // Document ID: Auto ID
+    // Fields (exact keys):
+    //   - userId: string (required, == request.auth.uid saat create, immutable)
+    //   - namaPemesan: string (required, 1..100 karakter setelah trim, immutable)
+    //   - nomorMeja: string (required, 0..30 karakter; WAJIB non-empty jika tipePesanan == 'Dine-in', immutable)
+    //   - tipePesanan: string (required, 'Dine-in' | 'Take-away', immutable)
+    //   - items: list<map> (required, 1..50 item, immutable)
+    //       setiap item: { menuId, namaMenu, hargaSnapshot, qty, subtotal }
+    //   - totalHarga: number (int/float, required, > 0 dan <= 1000000000, immutable)
+    //   - catatan: string (required, 0..500 karakter; string kosong diperbolehkan, immutable)
+    //   - status: string (required, 'Menunggu' | 'Diproses' | 'Selesai' | 'Dibatalkan';
+    //             create wajib 'Menunggu', hanya admin yang boleh mengubah status)
+    //   - createdAt: timestamp (required, == request.time saat create, immutable)
+    //
+    // KETERBATASAN VALIDASI HARGA & ITEM PESANAN (Rules-Only):
+    // - Firestore Security Rules tidak mendukung perulangan (loop) untuk
+    //   memeriksa seluruh elemen list dengan panjang dinamis. Pada aturan ini,
+    //   skema item hanya dapat dicek pada elemen pertama (`items[0]`) bersama
+    //   batas jumlah item (1..50).
+    // - Validasi harga satuan (`hargaSnapshot`), `subtotal`, dan `totalHarga`
+    //   terhadap dokumen `menus` asli di server tidak dapat dilakukan secara
+    //   aman untuk daftar item dinamis hanya dengan Security Rules. Untuk
+    //   penguatan produksi di masa depan, hitung/verifikasi ulang total di sisi
+    //   server menggunakan Cloud Functions (di luar cakupan rules ini).
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Memastikan pengguna sudah login melalui Firebase Auth.
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    // Memastikan pengguna adalah pemilik dokumen berdasarkan UID pada path.
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Memastikan pengguna adalah admin berdasarkan dokumen users/{uid}.
+    // Menggunakan get().data.get('role', '') agar aman jika field belum ada.
+    // Pengecekan isAuthenticated() ditempatkan paling awal agar short-circuit
+    // mencegah akses request.auth.uid saat pengguna belum login.
+    function isAdmin() {
+      return isAuthenticated() &&
+             exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin';
+    }
+
+    // Memastikan seluruh field wajib tersedia pada data dokumen.
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
+    }
+
+    // Memastikan tidak ada field tambahan di luar skema yang diizinkan.
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
+    }
+
+    // Memastikan kumpulan key dokumen cocok persis dengan skema (tidak kurang & tidak lebih).
+    function hasExactKeys(data, fields) {
+      return hasRequiredFields(data, fields) && hasOnlyAllowedFields(data, fields);
+    }
+
+    // Memastikan field yang bersifat immutable tidak berubah saat update.
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // Validasi string dengan batas panjang (mencegah payload besar / DoS)
+    // serta menolak string berisi spasi saja jika minLen > 0.
+    function isValidString(value, minLen, maxLen) {
+      return value is string &&
+             value.size() >= minLen &&
+             value.size() <= maxLen &&
+             (minLen == 0 || value.trim().size() >= minLen);
+    }
+
+    // Validasi format dan batas panjang email.
+    function isValidEmail(email) {
+      return email is string &&
+             email.size() >= 3 &&
+             email.size() <= 254 &&
+             email.matches('^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$');
+    }
+
+    // Validasi angka (int atau float) positif dengan batas atas wajar
+    // untuk mencegah nilai negatif, nol, NaN, atau Infinity.
+    function isPositiveNumber(value, maxValue) {
+      return (value is int || value is float) &&
+             value > 0 &&
+             value <= maxValue;
+    }
+
+    // ===============================================================
+    // Domain Validators (Dipanggil pada CREATE dan UPDATE)
+    // ===============================================================
+
+    function isValidUser(data) {
+      let allowedKeys = ['nama', 'email', 'role', 'createdAt'];
+      return hasExactKeys(data, allowedKeys) &&
+             isValidString(data.nama, 1, 100) &&
+             isValidEmail(data.email) &&
+             data.role in ['customer', 'admin'] &&
+             data.createdAt is timestamp;
+    }
+
+    function isValidMenu(data) {
+      let allowedKeys = [
+        'namaMenu',
+        'kategori',
+        'harga',
+        'deskripsi',
+        'isTersedia',
+        'updatedAt'
+      ];
+      return hasExactKeys(data, allowedKeys) &&
+             isValidString(data.namaMenu, 1, 100) &&
+             data.kategori in ['Utama', 'Pendamping', 'Minuman'] &&
+             isPositiveNumber(data.harga, 100000000) &&
+             isValidString(data.deskripsi, 0, 500) &&
+             data.isTersedia is bool &&
+             data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItem(item) {
+      let allowedKeys = ['menuId', 'namaMenu', 'hargaSnapshot', 'qty', 'subtotal'];
+      return item is map &&
+             hasExactKeys(item, allowedKeys) &&
+             isValidString(item.menuId, 1, 128) &&
+             isValidString(item.namaMenu, 1, 100) &&
+             isPositiveNumber(item.hargaSnapshot, 100000000) &&
+             item.qty is int && item.qty > 0 && item.qty <= 1000 &&
+             isPositiveNumber(item.subtotal, 1000000000);
+    }
+
+    function isValidOrder(data) {
+      let allowedKeys = [
+        'userId',
+        'namaPemesan',
+        'nomorMeja',
+        'tipePesanan',
+        'items',
+        'totalHarga',
+        'catatan',
+        'status',
+        'createdAt'
+      ];
+      return hasExactKeys(data, allowedKeys) &&
+             isValidString(data.userId, 1, 128) &&
+             isValidString(data.namaPemesan, 1, 100) &&
+             isValidString(data.nomorMeja, 0, 30) &&
+             data.tipePesanan in ['Dine-in', 'Take-away'] &&
+             // Jika Dine-in, nomorMeja wajib diisi (tidak boleh kosong / spasi saja).
+             (data.tipePesanan != 'Dine-in' || data.nomorMeja.trim().size() > 0) &&
+             data.items is list &&
+             data.items.size() > 0 &&
+             data.items.size() <= 50 &&
+             // Rules tidak bisa melakukan loop; validasi skema pada item pertama.
+             isValidOrderItem(data.items[0]) &&
+             isPositiveNumber(data.totalHarga, 1000000000) &&
+             isValidString(data.catatan, 0, 500) &&
+             data.status in ['Menunggu', 'Diproses', 'Selesai', 'Dibatalkan'] &&
+             data.createdAt is timestamp;
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. Koleksi users/{uid}
+    // Menyimpan profil dan role pengguna (mengandung PII: email).
+    match /users/{uid} {
+      // Hanya pemilik dokumen atau admin yang boleh membaca (mencegah kebocoran email).
+      allow read: if isOwner(uid) || isAdmin();
+
+      // Hanya pemilik akun baru yang boleh membuat dokumennya sendiri.
+      // role WAJIB 'customer' untuk mencegah eskalasi hak akses ke 'admin'.
+      // email disesuaikan dengan token auth jika tersedia.
+      // createdAt WAJIB menggunakan FieldValue.serverTimestamp() (== request.time).
+      allow create: if isOwner(uid) &&
+                       isValidUser(request.resource.data) &&
+                       request.resource.data.role == 'customer' &&
+                       (!('email' in request.auth.token) ||
+                        request.auth.token.email == null ||
+                        request.resource.data.email.lower() == request.auth.token.email.lower()) &&
+                       request.resource.data.createdAt == request.time;
+
+      // Hanya pemilik dokumen yang boleh memperbarui profilnya,
+      // dan HANYA field `nama` yang boleh berubah (email, role, createdAt immutable).
+      allow update: if isOwner(uid) &&
+                       isValidUser(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['email', 'role', 'createdAt']) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nama']);
+
+      // Penghapusan dokumen user dari client dinonaktifkan.
+      allow delete: if false;
+    }
+
+    // 2. Koleksi menus/{menuId}
+    // Katalog menu Warung Sate Ayam Annie.
+    match /menus/{menuId} {
+      // Seluruh pengguna terautentikasi (customer & admin) dapat membaca katalog menu.
+      allow read: if isAuthenticated();
+
+      // Hanya admin yang dapat menambah, mengubah, dan menghapus menu.
+      // updatedAt WAJIB menggunakan FieldValue.serverTimestamp() (== request.time).
+      allow create: if isAdmin() &&
+                       isValidMenu(request.resource.data) &&
+                       request.resource.data.updatedAt == request.time;
+
+      allow update: if isAdmin() &&
+                       isValidMenu(request.resource.data) &&
+                       request.resource.data.updatedAt == request.time;
+
+      allow delete: if isAdmin();
+    }
+
+    // 3. Koleksi orders/{orderId}
+    // Transaksi pesanan pelanggan.
+    match /orders/{orderId} {
+      // Pemilik pesanan atau admin yang dapat membaca pesanan.
+      // Query pelanggan di Flutter wajib memakai `.where('userId', isEqualTo: uid)`.
+      allow read: if isAuthenticated() &&
+                     (resource.data.userId == request.auth.uid || isAdmin());
+
+      // Pelanggan terautentikasi hanya boleh membuat pesanan atas namanya sendiri
+      // dengan status awal 'Menunggu' dan createdAt dari FieldValue.serverTimestamp().
+      allow create: if isAuthenticated() &&
+                       isValidOrder(request.resource.data) &&
+                       request.resource.data.userId == request.auth.uid &&
+                       request.resource.data.status == 'Menunggu' &&
+                       request.resource.data.createdAt == request.time;
+
+      // Hanya admin yang dapat memperbarui pesanan, dan HANYA field `status`.
+      // Seluruh detail pesanan lainnya (userId, items, totalHarga, dsb.) immutable.
+      allow update: if isAdmin() &&
+                       isValidOrder(request.resource.data) &&
+                       request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status']);
+
+      // Riwayat pesanan tidak boleh dihapus dari client.
+      allow delete: if false;
+    }
+
+    // 4. Default deny catch-all untuk semua path lain yang tidak dideklarasikan.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
