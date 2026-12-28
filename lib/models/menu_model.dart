@@ -125,9 +125,9 @@ class MenuModel {
   /// gagal dimuat. Mengembalikan `null` jika tidak ada aset lokal yang cocok.
   String? get localAssetPath {
     final normalized = namaMenu.trim().toLowerCase().replaceAll(
-          RegExp(r'\s+'),
-          ' ',
-        );
+      RegExp(r'\s+'),
+      ' ',
+    );
     final exact = _localAssetsByMenuName[normalized];
     if (exact != null) return exact;
 
@@ -326,7 +326,7 @@ class MenuModel {
   }
 
   /// Parsing angka yang toleran terhadap string seperti `"28000"`, `"28.000"`,
-  /// atau `"Rp 28.000"`.
+  /// `"28,000"`, `"28.000,00"`, atau `"Rp 28.000"`.
   static double? parseFlexibleNumber(Object? raw) {
     if (raw is num) {
       if (raw.isNaN || raw.isInfinite) return null;
@@ -337,9 +337,18 @@ class MenuModel {
       if (cleaned.isEmpty) return null;
       cleaned = cleaned.replaceAll(RegExp(r'rp', caseSensitive: false), '');
       cleaned = cleaned.replaceAll(' ', '');
-      // Format Rupiah bertitik ribuan, mis. "28.000" atau "1.250.000".
-      if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(cleaned)) {
+      // Format Rupiah bertitik ribuan dengan koma desimal, mis. "18.000,00".
+      if (RegExp(r'^\d{1,3}(\.\d{3})+,\d+$').hasMatch(cleaned)) {
+        cleaned = cleaned.replaceAll('.', '').replaceAll(',', '.');
+      } else if (RegExp(r'^\d{1,3}(\.\d{3})+$').hasMatch(cleaned)) {
+        // Format Rupiah bertitik ribuan, mis. "28.000" atau "1.250.000".
         cleaned = cleaned.replaceAll('.', '');
+      } else if (RegExp(r'^\d{1,3}(,\d{3})+$').hasMatch(cleaned)) {
+        // Format ribuan berkoma, mis. "18,000".
+        cleaned = cleaned.replaceAll(',', '');
+      } else if (RegExp(r'^\d{1,3}(,\d{3})+\.\d+$').hasMatch(cleaned)) {
+        // Format ribuan berkoma dengan titik desimal, mis. "18,000.00".
+        cleaned = cleaned.replaceAll(',', '');
       } else {
         cleaned = cleaned.replaceAll(',', '.');
       }
@@ -363,11 +372,87 @@ class MenuModel {
       if (normalized == 'true' || normalized == '1' || normalized == 'ya') {
         return true;
       }
-      if (normalized == 'false' ||
-          normalized == '0' ||
-          normalized == 'tidak') {
+      if (normalized == 'false' || normalized == '0' || normalized == 'tidak') {
         return false;
       }
+    }
+    return null;
+  }
+
+  /// Mengambil nilai field dengan pencocokan key yang mengabaikan spasi
+  /// tepi & huruf besar/kecil agar dokumen hasil input manual di Firebase
+  /// Console (mis. `'name '`, `'NamaMenu'`, atau `'nama_menu'`) tetap terbaca.
+  static Map<String, dynamic> _normalizeKeys(Map<String, dynamic> data) {
+    final normalized = <String, dynamic>{};
+    for (final entry in data.entries) {
+      final cleanKey = entry.key.trim().toLowerCase();
+      normalized.putIfAbsent(cleanKey, () => entry.value);
+    }
+    return normalized;
+  }
+
+  static String? _pickNonEmptyString(
+    Map<String, dynamic> normalized,
+    List<String> keys,
+  ) {
+    for (final key in keys) {
+      final value = normalized[key.toLowerCase()];
+      if (value is String) {
+        final trimmed = value.trim();
+        if (trimmed.isNotEmpty) return trimmed;
+      }
+    }
+    return null;
+  }
+
+  static String _pickAnyString(
+    Map<String, dynamic> normalized,
+    List<String> keys,
+  ) {
+    for (final key in keys) {
+      final value = normalized[key.toLowerCase()];
+      if (value is String) return value.trim();
+    }
+    return '';
+  }
+
+  static double? _pickPositiveNumber(
+    Map<String, dynamic> normalized,
+    List<String> keys, {
+    required double maxValue,
+  }) {
+    for (final key in keys) {
+      final parsed = parseFlexibleNumber(normalized[key.toLowerCase()]);
+      if (parsed != null && parsed > 0 && parsed <= maxValue) {
+        return parsed;
+      }
+    }
+    return null;
+  }
+
+  static double? _pickNumber(
+    Map<String, dynamic> normalized,
+    List<String> keys,
+  ) {
+    for (final key in keys) {
+      final parsed = parseFlexibleNumber(normalized[key.toLowerCase()]);
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  static bool? _pickBool(Map<String, dynamic> normalized, List<String> keys) {
+    for (final key in keys) {
+      final parsed = parseFlexibleBool(normalized[key.toLowerCase()]);
+      if (parsed != null) return parsed;
+    }
+    return null;
+  }
+
+  static Object? _pickRaw(Map<String, dynamic> normalized, List<String> keys) {
+    for (final key in keys) {
+      final value = normalized[key.toLowerCase()];
+      if (value != null) return value;
     }
     return null;
   }
@@ -382,16 +467,12 @@ class MenuModel {
     try {
       return MenuModel.fromFirestore(doc);
     } on FormatException catch (e) {
-      debugPrint(
-        'Dokumen menus/${doc.id} dilewati (keys: ${doc.data()?.keys.toList()}): $e',
-      );
+      debugPrint('Dokumen menus/${doc.id} dilewati (data: ${doc.data()}): $e');
       return null;
     }
   }
 
-  factory MenuModel.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> doc,
-  ) {
+  factory MenuModel.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data();
     if (data == null) {
       throw const FormatException('Data dokumen menu kosong.');
@@ -404,50 +485,89 @@ class MenuModel {
     required String id,
     required Map<String, dynamic> data,
   }) {
-    final rawName = data['name'] ?? data['namaMenu'];
-    if (rawName is! String || rawName.trim().isEmpty) {
+    final normalized = _normalizeKeys(data);
+
+    final pickedName = _pickNonEmptyString(normalized, const [
+      'name',
+      'namaMenu',
+      'nama_menu',
+      'nama',
+      'title',
+    ]);
+    if (pickedName == null) {
       throw const FormatException('Field name/namaMenu tidak valid.');
     }
-    final trimmedName = rawName.trim();
-    final safeName =
-        trimmedName.length > 100 ? trimmedName.substring(0, 100) : trimmedName;
+    final safeName = pickedName.length > 100
+        ? pickedName.substring(0, 100)
+        : pickedName;
 
-    final rawCategory = data['category'] ?? data['kategori'];
-    final safeCategory = (rawCategory is String &&
-            rawCategory.trim().isNotEmpty &&
-            rawCategory.trim().length <= 50)
-        ? rawCategory.trim()
+    final pickedCategory = _pickNonEmptyString(normalized, const [
+      'category',
+      'kategori',
+      'category_name',
+    ]);
+    final safeCategory = (pickedCategory != null && pickedCategory.length <= 50)
+        ? pickedCategory
         : kategoriUtama;
 
-    final parsedPrice = parseFlexibleNumber(data['price'] ?? data['harga']);
-    if (parsedPrice == null || parsedPrice <= 0 || parsedPrice > 100000000) {
+    final parsedPrice = _pickPositiveNumber(normalized, const [
+      'price',
+      'harga',
+      'hargaMenu',
+      'harga_menu',
+    ], maxValue: 100000000);
+    if (parsedPrice == null) {
       throw const FormatException('Field price/harga tidak valid.');
     }
 
-    final rawDescription = data['description'] ?? data['deskripsi'];
-    var safeDescription = rawDescription is String ? rawDescription.trim() : '';
+    var safeDescription = _pickAnyString(normalized, const [
+      'description',
+      'deskripsi',
+      'desc',
+    ]);
     if (safeDescription.length > 500) {
       safeDescription = safeDescription.substring(0, 500);
     }
 
     final parsedAvailable =
-        parseFlexibleBool(data['isAvailable'] ?? data['isTersedia']) ?? true;
-    final parsedPopular = parseFlexibleBool(data['isPopular']) ?? false;
-    final parsedRecommended = parseFlexibleBool(data['isRecommended']) ?? false;
+        _pickBool(normalized, const [
+          'isAvailable',
+          'isTersedia',
+          'is_available',
+          'is_tersedia',
+          'available',
+          'tersedia',
+        ]) ??
+        true;
+    final parsedPopular =
+        _pickBool(normalized, const ['isPopular', 'is_popular', 'populer']) ??
+        false;
+    final parsedRecommended =
+        _pickBool(normalized, const [
+          'isRecommended',
+          'is_recommended',
+          'rekomendasi',
+        ]) ??
+        false;
 
-    final parsedRating =
-        (parseFlexibleNumber(data['rating']) ?? 0.0).clamp(0.0, 5.0);
-    final parsedReviewRaw = parseFlexibleNumber(data['reviewCount']) ?? 0.0;
-    final parsedReviewCount =
-        parsedReviewRaw < 0 ? 0 : parsedReviewRaw.round();
+    final parsedRating = (_pickNumber(normalized, const ['rating']) ?? 0.0)
+        .clamp(0.0, 5.0);
+    final parsedReviewRaw =
+        _pickNumber(normalized, const ['reviewCount', 'review_count']) ?? 0.0;
+    final parsedReviewCount = parsedReviewRaw < 0 ? 0 : parsedReviewRaw.round();
 
-    final rawImageUrl = data['imageUrl'];
-    final safeImageUrl = (rawImageUrl is String && rawImageUrl.length <= 1000)
-        ? rawImageUrl.trim()
-        : '';
+    final pickedImageUrl = _pickAnyString(normalized, const [
+      'imageUrl',
+      'image_url',
+      'image',
+    ]);
+    final safeImageUrl = pickedImageUrl.length <= 1000 ? pickedImageUrl : '';
 
     DateTime? parsedUpdatedAt;
-    final rawUpdatedAt = data['updatedAt'];
+    final rawUpdatedAt = _pickRaw(normalized, const [
+      'updatedAt',
+      'updated_at',
+    ]);
     if (rawUpdatedAt is Timestamp) {
       parsedUpdatedAt = rawUpdatedAt.toDate();
     } else if (rawUpdatedAt is DateTime) {

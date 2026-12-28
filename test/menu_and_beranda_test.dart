@@ -167,6 +167,42 @@ void main() {
       expect(menu.localAssetPath, 'assets/images/sate_ayam.jpg');
     });
 
+    test(
+        'does not drop es-kosong / sate-ayam on shadowed empty keys, casing, '
+        'trailing spaces, or formatted prices', () {
+      final sateAyam = MenuModel.fromMap(
+        id: 'sate-ayam',
+        data: {
+          'name': '',
+          'namaMenu ': 'Sate Ayam',
+          'price': 0,
+          'harga': '18.000,00',
+          'category': 'Utama',
+          'isAvailable': true,
+          'imageUrl': '',
+        },
+      );
+      expect(sateAyam.namaMenu, 'Sate Ayam');
+      expect(sateAyam.harga, 18000);
+      expect(sateAyam.isAvailable, isTrue);
+      expect(sateAyam.localAssetPath, 'assets/images/sate_ayam.jpg');
+
+      final esKosong = MenuModel.fromMap(
+        id: 'es-kosong',
+        data: {
+          'nama_menu': 'Es Kosong',
+          'harga_menu': '3,000',
+          'kategori': 'Minuman',
+          'is_available': true,
+          'imageUrl': '',
+        },
+      );
+      expect(esKosong.namaMenu, 'Es Kosong');
+      expect(esKosong.harga, 3000);
+      expect(esKosong.isAvailable, isTrue);
+      expect(esKosong.localAssetPath, 'assets/images/es_kosong.jpg');
+    });
+
     test('matchesFilter searches name, description, and category', () {
       final menu = sampleMenus.first;
       expect(

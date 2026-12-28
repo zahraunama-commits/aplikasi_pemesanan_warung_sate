@@ -61,18 +61,25 @@ service cloud.firestore {
     //
     // Collection: orders/{orderId}
     // Document ID: Auto ID
-    // Fields (exact keys):
+    // Required fields (create wajib menyertakan `totalPorsi`; pada update
+    // `totalPorsi` opsional agar pesanan lama tanpa field ini tetap dapat
+    // diperbarui statusnya oleh admin):
     //   - userId: string (required, == request.auth.uid saat create, immutable)
-    //   - namaPemesan: string (required, 1..100 karakter setelah trim, immutable)
-    //   - nomorMeja: string (required, 0..30 karakter; WAJIB non-empty jika tipePesanan == 'Dine-in', immutable)
-    //   - tipePesanan: string (required, 'Dine-in' | 'Take-away', immutable)
     //   - items: list<map> (required, 1..50 item, immutable)
     //       setiap item: { menuId, namaMenu, hargaSnapshot, qty, subtotal }
     //   - totalHarga: number (int/float, required, > 0 dan <= 1000000000, immutable)
-    //   - catatan: string (required, 0..500 karakter; string kosong diperbolehkan, immutable)
-    //   - status: string (required, 'Menunggu' | 'Diproses' | 'Selesai' | 'Dibatalkan';
-    //             create wajib 'Menunggu', hanya admin yang boleh mengubah status)
+    //   - totalPorsi: int (required saat create, opsional untuk dokumen lama saat update,
+    //                 > 0 dan <= 50000, immutable)
+    //   - status: string (required, 'menunggu' | 'Menunggu' | 'diproses' | 'Diproses' |
+    //             'selesai' | 'Selesai' | 'dibatalkan' | 'Dibatalkan';
+    //             create wajib 'menunggu' atau 'Menunggu', hanya admin yang boleh mengubah status)
     //   - createdAt: timestamp (required, == request.time saat create, immutable)
+    // Optional legacy checkout fields (jika ada, wajib valid dan immutable):
+    //   - namaPemesan: string (optional, 1..100 karakter setelah trim, immutable)
+    //   - nomorMeja: string (optional, 0..30 karakter; WAJIB ada & non-empty setelah trim
+    //                jika tipePesanan == 'Dine-in', immutable)
+    //   - tipePesanan: string (optional, 'Dine-in' | 'Take-away', immutable)
+    //   - catatan: string (optional, 0..500 karakter; string kosong diperbolehkan, immutable)
     //
     // KETERBATASAN VALIDASI HARGA & ITEM PESANAN (Rules-Only):
     // - Firestore Security Rules tidak mendukung perulangan (loop) untuk
@@ -267,34 +274,71 @@ service cloud.firestore {
              isPositiveNumber(item.subtotal, 1000000000);
     }
 
+    // Validator orders/{orderId} untuk update (kompatibel dengan dokumen lama
+    // tanpa `totalPorsi` maupun field legacy checkout opsional).
     function isValidOrder(data) {
-      let allowedKeys = [
+      let requiredKeys = [
         'userId',
-        'namaPemesan',
-        'nomorMeja',
-        'tipePesanan',
         'items',
         'totalHarga',
-        'catatan',
         'status',
         'createdAt'
       ];
-      return hasExactKeys(data, allowedKeys) &&
+      let allowedKeys = [
+        'userId',
+        'items',
+        'totalHarga',
+        'totalPorsi',
+        'status',
+        'createdAt',
+        'namaPemesan',
+        'nomorMeja',
+        'tipePesanan',
+        'catatan'
+      ];
+      return hasRequiredFields(data, requiredKeys) &&
+             hasOnlyAllowedFields(data, allowedKeys) &&
              isValidString(data.userId, 1, 128) &&
-             isValidString(data.namaPemesan, 1, 100) &&
-             isValidString(data.nomorMeja, 0, 30) &&
-             data.tipePesanan in ['Dine-in', 'Take-away'] &&
-             // Jika Dine-in, nomorMeja wajib diisi (tidak boleh kosong / spasi saja).
-             (data.tipePesanan != 'Dine-in' || data.nomorMeja.trim().size() > 0) &&
              data.items is list &&
              data.items.size() > 0 &&
              data.items.size() <= 50 &&
              // Rules tidak bisa melakukan loop; validasi skema pada item pertama.
              isValidOrderItem(data.items[0]) &&
              isPositiveNumber(data.totalHarga, 1000000000) &&
-             isValidString(data.catatan, 0, 500) &&
-             data.status in ['Menunggu', 'Diproses', 'Selesai', 'Dibatalkan'] &&
-             data.createdAt is timestamp;
+             (!('totalPorsi' in data) ||
+              (data.totalPorsi is int &&
+               data.totalPorsi > 0 &&
+               data.totalPorsi <= 50000)) &&
+             data.status in [
+               'menunggu',
+               'Menunggu',
+               'diproses',
+               'Diproses',
+               'selesai',
+               'Selesai',
+               'dibatalkan',
+               'Dibatalkan'
+             ] &&
+             data.createdAt is timestamp &&
+             (!('namaPemesan' in data) || isValidString(data.namaPemesan, 1, 100)) &&
+             (!('nomorMeja' in data) || isValidString(data.nomorMeja, 0, 30)) &&
+             (!('tipePesanan' in data) || data.tipePesanan in ['Dine-in', 'Take-away']) &&
+             // Jika Dine-in, nomorMeja wajib ada dan diisi (tidak boleh kosong / spasi saja).
+             (!('tipePesanan' in data) ||
+              data.tipePesanan != 'Dine-in' ||
+              ('nomorMeja' in data && isValidString(data.nomorMeja, 1, 30))) &&
+             (!('catatan' in data) || isValidString(data.catatan, 0, 500));
+    }
+
+    // Validator pembuatan pesanan baru: mewajibkan `totalPorsi`, `userId` milik
+    // pengguna yang sedang login, status awal 'menunggu'/'Menunggu', dan
+    // `createdAt` dari FieldValue.serverTimestamp() (== request.time).
+    function isValidOrderCreate(data) {
+      return isValidOrder(data) &&
+             'totalPorsi' in data &&
+             data.userId == request.auth.uid &&
+             data.status in ['menunggu', 'Menunggu'] &&
+             data.createdAt == request.time;
     }
 
     // ===============================================================
@@ -362,12 +406,10 @@ service cloud.firestore {
                      (resource.data.userId == request.auth.uid || isAdmin());
 
       // Pelanggan terautentikasi hanya boleh membuat pesanan atas namanya sendiri
-      // dengan status awal 'Menunggu' dan createdAt dari FieldValue.serverTimestamp().
+      // dengan `totalPorsi`, status awal 'menunggu'/'Menunggu', dan `createdAt`
+      // dari FieldValue.serverTimestamp().
       allow create: if isAuthenticated() &&
-                       isValidOrder(request.resource.data) &&
-                       request.resource.data.userId == request.auth.uid &&
-                       request.resource.data.status == 'Menunggu' &&
-                       request.resource.data.createdAt == request.time;
+                       isValidOrderCreate(request.resource.data);
 
       // Hanya admin yang dapat memperbarui pesanan, dan HANYA field `status`.
       // Seluruh detail pesanan lainnya (userId, items, totalHarga, dsb.) immutable.

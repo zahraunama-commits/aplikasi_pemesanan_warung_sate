@@ -59,6 +59,12 @@ class MenuService {
         menus.add(parsed);
       }
     }
+    if (menus.length != snapshot.docs.length) {
+      debugPrint(
+        'MenuService: ${snapshot.docs.length} dokumen diterima dari Firestore, '
+        '${menus.length} berhasil di-parse.',
+      );
+    }
     menus.sort(
       featured ? MenuModel.compareFeatured : MenuModel.compareForDisplay,
     );

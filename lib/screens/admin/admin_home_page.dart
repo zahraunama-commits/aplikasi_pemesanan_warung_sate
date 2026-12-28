@@ -1,8 +1,12 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_kelompok_keren/models/menu_model.dart';
+import 'package:flutter_kelompok_keren/models/order_model.dart';
 import 'package:flutter_kelompok_keren/models/user_model.dart';
 import 'package:flutter_kelompok_keren/services/menu_service.dart';
+import 'package:flutter_kelompok_keren/services/order_service.dart';
 import 'package:flutter_kelompok_keren/widgets/menu_card.dart';
+import 'package:flutter_kelompok_keren/widgets/order_status_badge.dart';
 
 /// Panel Admin Warung Sate Ayam Annie (referensi desain 2.2–2.5).
 ///
@@ -94,7 +98,7 @@ class _AdminHomePageState extends State<AdminHomePage> {
                     () => _menuStream = _menuService.watchMenus(),
                   ),
                 ),
-                _AdminOrdersPlaceholderTab(
+                _AdminOrdersTab(
                   filters: _orderFilters,
                   selectedFilter: _selectedOrderFilter,
                   onFilterChanged: (filter) {
@@ -706,8 +710,8 @@ class _AdminMenuListTab extends StatelessWidget {
   }
 }
 
-class _AdminOrdersPlaceholderTab extends StatelessWidget {
-  const _AdminOrdersPlaceholderTab({
+class _AdminOrdersTab extends StatefulWidget {
+  const _AdminOrdersTab({
     required this.filters,
     required this.selectedFilter,
     required this.onFilterChanged,
@@ -716,6 +720,120 @@ class _AdminOrdersPlaceholderTab extends StatelessWidget {
   final List<String> filters;
   final String selectedFilter;
   final ValueChanged<String> onFilterChanged;
+
+  @override
+  State<_AdminOrdersTab> createState() => _AdminOrdersTabState();
+}
+
+class _AdminOrdersTabState extends State<_AdminOrdersTab> {
+  late Stream<QuerySnapshot<Map<String, dynamic>>> _ordersStream;
+  final Set<String> _updatingOrderIds = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _ordersStream = _createOrdersStream();
+  }
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> _createOrdersStream() {
+    return FirebaseFirestore.instance
+        .collection('orders')
+        .orderBy('createdAt', descending: true)
+        .snapshots();
+  }
+
+  void _retryStream() {
+    setState(() {
+      _ordersStream = _createOrdersStream();
+    });
+  }
+
+  bool _matchesFilter(OrderModel order, String filter) {
+    switch (filter) {
+      case 'Menunggu':
+        return order.isMenunggu;
+      case 'Diproses':
+        return order.isDiproses;
+      case 'Selesai':
+        return order.isSelesai;
+      case 'Semua':
+      default:
+        return true;
+    }
+  }
+
+  Future<void> _updateOrderStatus(
+    OrderModel order,
+    String newStatus,
+    String label,
+  ) async {
+    if (_updatingOrderIds.contains(order.id)) return;
+
+    if (newStatus == OrderModel.statusDibatalkan) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+          ),
+          title: const Text(
+            'Batalkan Pesanan?',
+            style: TextStyle(fontWeight: FontWeight.w800),
+          ),
+          content: Text(
+            'Pesanan #${order.shortId} atas nama '
+            '${order.namaPemesan.isNotEmpty ? order.namaPemesan : 'Pelanggan'} '
+            'akan ditandai sebagai dibatalkan.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: const Text('Kembali'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: const Text('Batalkan'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+    }
+
+    setState(() => _updatingOrderIds.add(order.id));
+    final messenger = ScaffoldMessenger.of(context);
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('orders')
+          .doc(order.id)
+          .update({'status': newStatus});
+
+      if (!mounted) return;
+      messenger.clearSnackBars();
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: const Color(0xFF1A7F44),
+          content: Text('Status pesanan #${order.shortId} diubah ke $label.'),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      messenger.clearSnackBars();
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Theme.of(context).colorScheme.error,
+          content: Text(OrderService.mapErrorMessage(e)),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _updatingOrderIds.remove(order.id));
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -729,15 +847,15 @@ class _AdminOrdersPlaceholderTab extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
             children: [
-              for (var i = 0; i < filters.length; i++) ...[
+              for (var i = 0; i < widget.filters.length; i++) ...[
                 if (i > 0) const SizedBox(width: 8),
                 ChoiceChip(
-                  label: Text(filters[i]),
-                  selected: selectedFilter == filters[i],
-                  onSelected: (_) => onFilterChanged(filters[i]),
+                  label: Text(widget.filters[i]),
+                  selected: widget.selectedFilter == widget.filters[i],
+                  onSelected: (_) => widget.onFilterChanged(widget.filters[i]),
                   showCheckmark: false,
                   labelStyle: TextStyle(
-                    color: selectedFilter == filters[i]
+                    color: widget.selectedFilter == widget.filters[i]
                         ? Colors.white
                         : colors.onSurfaceVariant,
                     fontWeight: FontWeight.w700,
@@ -746,7 +864,7 @@ class _AdminOrdersPlaceholderTab extends StatelessWidget {
                   backgroundColor: Colors.white,
                   selectedColor: colors.primary,
                   side: BorderSide(
-                    color: selectedFilter == filters[i]
+                    color: widget.selectedFilter == widget.filters[i]
                         ? colors.primary
                         : colors.outline,
                   ),
@@ -757,43 +875,362 @@ class _AdminOrdersPlaceholderTab extends StatelessWidget {
           ),
         ),
         Expanded(
-          child: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.inbox_outlined,
-                    size: 46,
-                    color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: _ordersStream,
+            builder: (context, snapshot) {
+              if (snapshot.connectionState == ConnectionState.waiting &&
+                  !snapshot.hasData) {
+                return const Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      CircularProgressIndicator(),
+                      SizedBox(height: 12),
+                      Text('Memuat antrean pesanan...'),
+                    ],
                   ),
-                  const SizedBox(height: 12),
-                  Text(
-                    'Tidak ada pesanan pada status "$selectedFilter".',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: colors.onSurface,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14.5,
+                );
+              }
+
+              if (snapshot.hasError) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.wifi_off_rounded,
+                          color: colors.error,
+                          size: 44,
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          OrderService.mapErrorMessage(snapshot.error!),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: 14),
+                        ElevatedButton.icon(
+                          onPressed: _retryStream,
+                          icon: const Icon(Icons.refresh_rounded, size: 18),
+                          label: const Text('Coba Lagi'),
+                        ),
+                      ],
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Text(
-                    'Integrasi antrean pesanan real-time akan ditambahkan '
-                    'pada tahap Fitur 4B.',
-                    textAlign: TextAlign.center,
+                );
+              }
+
+              final docs = snapshot.data?.docs ?? const [];
+              final allOrders = <OrderModel>[];
+              for (final doc in docs) {
+                final parsed = OrderModel.tryFromFirestore(doc);
+                if (parsed != null) {
+                  allOrders.add(parsed);
+                }
+              }
+
+              final filteredOrders = allOrders
+                  .where((o) => _matchesFilter(o, widget.selectedFilter))
+                  .toList();
+
+              if (filteredOrders.isEmpty) {
+                return Center(
+                  child: Padding(
+                    padding: const EdgeInsets.all(24),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.inbox_outlined,
+                          size: 46,
+                          color: colors.onSurfaceVariant.withValues(alpha: 0.7),
+                        ),
+                        const SizedBox(height: 12),
+                        Text(
+                          allOrders.isEmpty
+                              ? 'Belum ada pesanan masuk.'
+                              : 'Tidak ada pesanan pada status "${widget.selectedFilter}".',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: colors.onSurface,
+                            fontWeight: FontWeight.w700,
+                            fontSize: 14.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }
+
+              return ListView.separated(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                itemCount: filteredOrders.length,
+                separatorBuilder: (_, _) => const SizedBox(height: 12),
+                itemBuilder: (context, index) {
+                  final order = filteredOrders[index];
+                  return _AdminOrderCard(
+                    order: order,
+                    isUpdating: _updatingOrderIds.contains(order.id),
+                    onUpdateStatus: (status, label) =>
+                        _updateOrderStatus(order, status, label),
+                  );
+                },
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _AdminOrderCard extends StatelessWidget {
+  const _AdminOrderCard({
+    required this.order,
+    required this.isUpdating,
+    required this.onUpdateStatus,
+  });
+
+  final OrderModel order;
+  final bool isUpdating;
+  final void Function(String newStatus, String label) onUpdateStatus;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final customerName =
+        order.namaPemesan.isNotEmpty ? order.namaPemesan : 'Pelanggan';
+    final orderTypeText = order.tipePesanan.isNotEmpty
+        ? (order.nomorMeja.isNotEmpty
+            ? '${order.tipePesanan} • ${order.nomorMeja}'
+            : order.tipePesanan)
+        : '-';
+
+    return Container(
+      padding: const EdgeInsets.all(15),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colors.outline),
+        boxShadow: [
+          BoxShadow(
+            color: const Color(0xFF4B3728).withValues(alpha: 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      customerName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 15.5,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '#${order.shortId} • ${OrderModel.formatDateTime(order.createdAt)}',
+                      style: TextStyle(
+                        color: colors.onSurfaceVariant,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              OrderStatusBadge(status: order.status),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Icon(
+                order.tipePesanan == OrderModel.tipeDineIn
+                    ? Icons.table_restaurant_outlined
+                    : Icons.takeout_dining_outlined,
+                size: 16,
+                color: colors.onSurfaceVariant,
+              ),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  orderTypeText,
+                  style: TextStyle(
+                    color: colors.onSurface,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const Divider(),
+          const SizedBox(height: 10),
+          for (var i = 0; i < order.items.length; i++) ...[
+            if (i > 0) const SizedBox(height: 5),
+            Row(
+              children: [
+                Text(
+                  '${order.items[i].qty}×',
+                  style: TextStyle(
+                    color: colors.primary,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    order.items[i].namaMenu,
                     style: TextStyle(
-                      color: colors.onSurfaceVariant,
+                      color: colors.onSurface,
                       fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                Text(
+                  MenuModel.formatRupiah(order.items[i].subtotal),
+                  style: TextStyle(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ],
+            ),
+          ],
+          if (order.catatan.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFAF6F2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: colors.outline),
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.sticky_note_2_outlined,
+                    size: 16,
+                    color: colors.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      order.catatan,
+                      style: TextStyle(
+                        color: colors.onSurface,
+                        fontSize: 12.5,
+                        height: 1.35,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
+          ],
+          const SizedBox(height: 12),
+          const Divider(),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              Text(
+                'Total (${order.totalPorsi} porsi)',
+                style: TextStyle(
+                  color: colors.onSurfaceVariant,
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const Spacer(),
+              Text(
+                order.totalHargaFormatted,
+                style: TextStyle(
+                  color: colors.primary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ],
           ),
-        ),
-      ],
+          if (order.isMenunggu || order.isDiproses) ...[
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Expanded(
+                  child: SizedBox(
+                    height: 42,
+                    child: OutlinedButton(
+                      onPressed: isUpdating
+                          ? null
+                          : () => onUpdateStatus(
+                                OrderModel.statusDibatalkan,
+                                'Dibatalkan',
+                              ),
+                      child: const Text('Batalkan'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: SizedBox(
+                    height: 42,
+                    child: ElevatedButton.icon(
+                      onPressed: isUpdating
+                          ? null
+                          : () => order.isMenunggu
+                              ? onUpdateStatus(
+                                  OrderModel.statusDiproses,
+                                  'Diproses',
+                                )
+                              : onUpdateStatus(
+                                  OrderModel.statusSelesai,
+                                  'Selesai',
+                                ),
+                      icon: isUpdating
+                          ? const SizedBox(
+                              width: 15,
+                              height: 15,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : Icon(
+                              order.isMenunggu
+                                  ? Icons.local_fire_department_rounded
+                                  : Icons.check_circle_rounded,
+                              size: 17,
+                            ),
+                      label: Text(order.isMenunggu ? 'Proses' : 'Selesai'),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
     );
   }
 }

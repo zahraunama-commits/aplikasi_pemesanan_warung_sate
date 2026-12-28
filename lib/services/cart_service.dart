@@ -4,17 +4,26 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_kelompok_keren/models/cart_item_model.dart';
 import 'package:flutter_kelompok_keren/models/menu_model.dart';
 
-/// State keranjang belanja in-memory minimal untuk Fitur 2.
+/// State keranjang belanja in-memory untuk alur pelanggan.
 ///
-/// Fitur ubah qty, hapus item, dan checkout ke koleksi `orders` akan
-/// ditambahkan pada Fitur 3 sesuai rencana bertahap.
+/// Mendukung tambah item dari katalog `menus`, ubah jumlah (+/-),
+/// hapus item, kosongkan keranjang, serta perhitungan total porsi & harga.
 class CartService extends ChangeNotifier {
   final Map<String, CartItemModel> _items = <String, CartItemModel>{};
 
   UnmodifiableListView<CartItemModel> get items =>
       UnmodifiableListView<CartItemModel>(_items.values);
 
-  int get totalQty => _items.values.fold(0, (sum, item) => sum + item.qty);
+  bool get isEmpty => _items.isEmpty;
+
+  bool get isNotEmpty => _items.isNotEmpty;
+
+  int get totalQty => _items.values.fold(0, (acc, item) => acc + item.qty);
+
+  int get totalPorsi => totalQty;
+
+  double get totalHarga =>
+      _items.values.fold<double>(0, (acc, item) => acc + item.subtotal);
 
   int quantityFor(String menuId) => _items[menuId]?.qty ?? 0;
 
@@ -41,7 +50,53 @@ class CartService extends ChangeNotifier {
     return true;
   }
 
-  /// Membersihkan isi keranjang saat sesi berakhir (jika diperlukan).
+  /// Menambah jumlah item di keranjang sebanyak 1.
+  /// Mengembalikan `false` jika item tidak ditemukan atau menu sedang habis.
+  bool incrementQty(String menuId) {
+    final existing = _items[menuId];
+    if (existing == null || !existing.menu.isTersedia) {
+      return false;
+    }
+
+    _items[menuId] = existing.copyWith(qty: existing.qty + 1);
+    notifyListeners();
+    return true;
+  }
+
+  /// Mengurangi jumlah item di keranjang sebanyak 1.
+  /// Jika jumlah mencapai 0, item otomatis dihapus dari keranjang.
+  /// Mengembalikan `true` jika item terhapus, `false` jika hanya berkurang
+  /// atau item tidak ditemukan.
+  bool decrementQty(String menuId) {
+    final existing = _items[menuId];
+    if (existing == null) {
+      return false;
+    }
+
+    if (existing.qty <= 1) {
+      _items.remove(menuId);
+      notifyListeners();
+      return true;
+    }
+
+    _items[menuId] = existing.copyWith(qty: existing.qty - 1);
+    notifyListeners();
+    return false;
+  }
+
+  /// Menghapus satu item dari keranjang berdasarkan [menuId].
+  /// Mengembalikan `true` jika item berhasil dihapus.
+  bool removeItem(String menuId) {
+    final removed = _items.remove(menuId);
+    if (removed == null) {
+      return false;
+    }
+
+    notifyListeners();
+    return true;
+  }
+
+  /// Membersihkan seluruh isi keranjang.
   void clear() {
     if (_items.isEmpty) return;
     _items.clear();
