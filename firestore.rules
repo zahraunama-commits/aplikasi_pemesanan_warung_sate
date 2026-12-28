@@ -18,7 +18,8 @@ service cloud.firestore {
     //   `users/{uid}` secara manual melalui Firebase Console menjadi 'admin'.
     //
     // CATATAN PENTING TIMESTAMP (Flutter):
-    // - Field `createdAt` (users, orders) dan `updatedAt` (menus) divalidasi
+    // - Field `createdAt` (users, orders) dan `updatedAt` (menus skema lama,
+    //   serta opsional pada menus skema baru jika disertakan) divalidasi
     //   dengan `== request.time`.
     // - Oleh karena itu, kode Flutter WAJIB menggunakan
     //   `FieldValue.serverTimestamp()` saat membuat/memperbarui field tersebut.
@@ -35,13 +36,28 @@ service cloud.firestore {
     //
     // Collection: menus/{menuId}
     // Document ID: Auto ID
-    // Fields (exact keys):
+    // Mendukung 2 skema (kompatibilitas mundur):
+    //
+    // A. Skema Lama (legacy, Bahasa Indonesia) — exact keys:
     //   - namaMenu: string (required, 1..100 karakter setelah trim)
     //   - kategori: string (required, 'Utama' | 'Pendamping' | 'Minuman')
     //   - harga: number (int/float, required, > 0 dan <= 100000000)
     //   - deskripsi: string (required, 0..500 karakter; string kosong diperbolehkan)
     //   - isTersedia: bool (required)
     //   - updatedAt: timestamp (required, == request.time saat create & update)
+    //
+    // B. Skema Baru (v2, Bahasa Inggris) — required keys + optional `updatedAt`:
+    //   - name: string (required, 1..100 karakter setelah trim)
+    //   - description: string (required, 0..500 karakter; string kosong diperbolehkan)
+    //   - price: number (int/float, required, > 0 dan <= 100000000)
+    //   - category: string (required, 'Utama' | 'Pendamping' | 'Minuman')
+    //   - isPopular: bool (required)
+    //   - isRecommended: bool (required)
+    //   - rating: number (int/float, required, >= 0 dan <= 5)
+    //   - reviewCount: int (required, >= 0 dan <= 10000000)
+    //   - isAvailable: bool (required)
+    //   - imageUrl: string (required, 0..1000 karakter; kosong atau diawali http:// / https://)
+    //   - updatedAt: timestamp (optional; jika ada, wajib == request.time saat create & update)
     //
     // Collection: orders/{orderId}
     // Document ID: Auto ID
@@ -139,6 +155,24 @@ service cloud.firestore {
              value <= maxValue;
     }
 
+    // Validasi angka (int atau float) dalam rentang inklusif [minValue, maxValue]
+    // (juga otomatis menolak NaN dan Infinity).
+    function isNumberInRange(value, minValue, maxValue) {
+      return (value is int || value is float) &&
+             value >= minValue &&
+             value <= maxValue;
+    }
+
+    // Validasi URL gambar menu: boleh string kosong atau harus diawali
+    // http:// atau https:// dengan batas panjang maksimal 1000 karakter.
+    function isValidImageUrl(url) {
+      return url is string &&
+             url.size() <= 1000 &&
+             (url.size() == 0 ||
+              url.matches('^https://.*') ||
+              url.matches('^http://.*'));
+    }
+
     // ===============================================================
     // Domain Validators (Dipanggil pada CREATE dan UPDATE)
     // ===============================================================
@@ -152,7 +186,8 @@ service cloud.firestore {
              data.createdAt is timestamp;
     }
 
-    function isValidMenu(data) {
+    // Validator skema lama menus/{menuId} (Bahasa Indonesia, backward compatible).
+    function isValidLegacyMenu(data) {
       let allowedKeys = [
         'namaMenu',
         'kategori',
@@ -168,6 +203,57 @@ service cloud.firestore {
              isValidString(data.deskripsi, 0, 500) &&
              data.isTersedia is bool &&
              data.updatedAt is timestamp;
+    }
+
+    // Validator skema baru menus/{menuId} (Bahasa Inggris, `updatedAt` opsional).
+    function isValidMenuV2(data) {
+      let requiredKeys = [
+        'name',
+        'description',
+        'price',
+        'category',
+        'isPopular',
+        'isRecommended',
+        'rating',
+        'reviewCount',
+        'isAvailable',
+        'imageUrl'
+      ];
+      let allowedKeys = [
+        'name',
+        'description',
+        'price',
+        'category',
+        'isPopular',
+        'isRecommended',
+        'rating',
+        'reviewCount',
+        'isAvailable',
+        'imageUrl',
+        'updatedAt'
+      ];
+      return hasRequiredFields(data, requiredKeys) &&
+             hasOnlyAllowedFields(data, allowedKeys) &&
+             isValidString(data.name, 1, 100) &&
+             isValidString(data.description, 0, 500) &&
+             isPositiveNumber(data.price, 100000000) &&
+             data.category in ['Utama', 'Pendamping', 'Minuman'] &&
+             data.isPopular is bool &&
+             data.isRecommended is bool &&
+             isNumberInRange(data.rating, 0, 5) &&
+             data.reviewCount is int &&
+             data.reviewCount >= 0 &&
+             data.reviewCount <= 10000000 &&
+             data.isAvailable is bool &&
+             isValidImageUrl(data.imageUrl) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // Validator penulisan skema baru: jika `updatedAt` disertakan, wajib
+    // menggunakan FieldValue.serverTimestamp() (== request.time).
+    function isValidMenuV2OnWrite(data) {
+      return isValidMenuV2(data) &&
+             (!('updatedAt' in data) || data.updatedAt == request.time);
     }
 
     function isValidOrderItem(item) {
@@ -251,14 +337,18 @@ service cloud.firestore {
       allow read: if isAuthenticated();
 
       // Hanya admin yang dapat menambah, mengubah, dan menghapus menu.
-      // updatedAt WAJIB menggunakan FieldValue.serverTimestamp() (== request.time).
+      // Mendukung skema lama (Bahasa Indonesia) dan skema baru (Bahasa Inggris).
+      // `updatedAt` wajib == request.time pada skema lama, dan wajib == request.time
+      // jika disertakan pada skema baru.
       allow create: if isAdmin() &&
-                       isValidMenu(request.resource.data) &&
-                       request.resource.data.updatedAt == request.time;
+                       ((isValidLegacyMenu(request.resource.data) &&
+                         request.resource.data.updatedAt == request.time) ||
+                        isValidMenuV2OnWrite(request.resource.data));
 
       allow update: if isAdmin() &&
-                       isValidMenu(request.resource.data) &&
-                       request.resource.data.updatedAt == request.time;
+                       ((isValidLegacyMenu(request.resource.data) &&
+                         request.resource.data.updatedAt == request.time) ||
+                        isValidMenuV2OnWrite(request.resource.data));
 
       allow delete: if isAdmin();
     }

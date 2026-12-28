@@ -1,14 +1,13 @@
 // Skrip seeding terpisah untuk mengisi 8 menu awal Warung Sate Ayam Annie
-// ke koleksi Cloud Firestore `menus`.
+// ke koleksi Cloud Firestore `menus` (proyek: tugaskelompokverzan).
 //
 // PENTING:
 // - File ini berada di luar folder `lib/` sehingga TIDAK ikut dipaketkan
 //   dan TIDAK berjalan otomatis pada build rilis aplikasi utama.
-// - Jalankan hanya setelah konfigurasi Firebase selesai
-//   (`firebase_core`, `firebase_auth`, `cloud_firestore`, dan `lib/firebase_options.dart`)
-//   serta aturan `firestore.rules` sudah diterapkan.
-// - Wajib login memakai akun admin (sudah dibuat di Firebase Auth dan memiliki
-//   dokumen `users/{uid}` dengan `role: 'admin'`).
+// - Jalankan hanya setelah konfigurasi Firebase selesai dan aturan
+//   `firestore.rules` sudah di-deploy ke project `tugaskelompokverzan`.
+// - Wajib login memakai akun admin (dokumen `users/{uid}` dengan
+//   `role: 'admin'`).
 //
 // Contoh menjalankan (debug only, tanpa menyimpan kredensial di repository):
 //   flutter run -t tool/seed_menus.dart `
@@ -22,64 +21,120 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_kelompok_keren/firebase_options.dart';
 
-/// Daftar 8 menu awal Warung Sate Ayam Annie sesuai skema Bahasa Indonesia.
-/// Field `updatedAt` ditambahkan saat penulisan menggunakan server timestamp.
+/// Daftar 8 menu awal Warung Sate Ayam Annie sesuai skema koleksi `menus`:
+/// `name`, `description`, `price`, `category`, `isPopular`, `isRecommended`,
+/// `rating`, `reviewCount`, `isAvailable`, `imageUrl`.
+///
+/// Catatan:
+/// - `imageUrl` dikosongkan (`''`) agar UI otomatis memakai ikon kategori yang
+///   rapi sampai URL foto asli (Firebase Storage / HTTPS) diunggah.
 const List<Map<String, dynamic>> initialMenus = [
   {
-    'namaMenu': 'Sate Ayam',
-    'kategori': 'Utama',
-    'harga': 18000,
-    'deskripsi': 'Tingkat kematangan, lontong/nasi.',
-    'isTersedia': true,
+    'name': 'Sate Ayam Annie',
+    'description':
+        '10 tusuk sate ayam pilihan dibakar arang dengan bumbu kacang khas '
+        'Warung Sate Ayam Annie, taburan bawang goreng, dan kecap manis.',
+    'price': 28000,
+    'category': 'Utama',
+    'isPopular': true,
+    'isRecommended': true,
+    'rating': 4.9,
+    'reviewCount': 245,
+    'isAvailable': true,
+    'imageUrl': '',
   },
   {
-    'namaMenu': 'Sate Kambing',
-    'kategori': 'Utama',
-    'harga': 25000,
-    'deskripsi': 'Tingkat kematangan, pedas/tanpa bawang.',
-    'isTersedia': true,
+    'name': 'Sate Kambing',
+    'description':
+        '10 tusuk sate kambing empuk tidak prengus, disajikan dengan bumbu '
+        'kecap pedas, irisan bawang merah, dan cabai rawit segar.',
+    'price': 42000,
+    'category': 'Utama',
+    'isPopular': true,
+    'isRecommended': true,
+    'rating': 4.8,
+    'reviewCount': 186,
+    'isAvailable': true,
+    'imageUrl': '',
   },
   {
-    'namaMenu': 'Ayam Bakar',
-    'kategori': 'Utama',
-    'harga': 20000,
-    'deskripsi': 'Pedas/manis, paha/dada.',
-    'isTersedia': true,
+    'name': 'Gule Kambing',
+    'description':
+        'Kuah santan rempah gurih khas Warung Sate Ayam Annie dengan potongan '
+        'daging kambing empuk dan taburan bawang goreng.',
+    'price': 35000,
+    'category': 'Utama',
+    'isPopular': true,
+    'isRecommended': false,
+    'rating': 4.8,
+    'reviewCount': 142,
+    'isAvailable': true,
+    'imageUrl': '',
   },
   {
-    'namaMenu': 'Keripik',
-    'kategori': 'Pendamping',
-    'harga': 8000,
-    'deskripsi': 'Pelengkap makan / camilan.',
-    'isTersedia': true,
+    'name': 'Ayam Bakar Annie',
+    'description':
+        'Ayam bakar bumbu manis gurih racikan Warung Sate Ayam Annie dengan '
+        'sambal terasi dan lalapan segar.',
+    'price': 25000,
+    'category': 'Utama',
+    'isPopular': false,
+    'isRecommended': true,
+    'rating': 4.7,
+    'reviewCount': 118,
+    'isAvailable': true,
+    'imageUrl': '',
   },
   {
-    'namaMenu': 'Es Teh',
-    'kategori': 'Minuman',
-    'harga': 5000,
-    'deskripsi': 'Gula normal / sedikit / tanpa gula.',
-    'isTersedia': true,
+    'name': 'Nasi Putih',
+    'description': 'Nasi putih pulen hangat sebagai pendamping sate dan gule.',
+    'price': 6000,
+    'category': 'Pendamping',
+    'isPopular': false,
+    'isRecommended': true,
+    'rating': 4.6,
+    'reviewCount': 120,
+    'isAvailable': true,
+    'imageUrl': '',
   },
   {
-    'namaMenu': 'Es Jeruk',
-    'kategori': 'Minuman',
-    'harga': 8000,
-    'deskripsi': 'Gula normal / sedikit.',
-    'isTersedia': true,
+    'name': 'Lontong',
+    'description':
+        'Potongan lontong lembut padat khas pendamping Sate Ayam Annie.',
+    'price': 7000,
+    'category': 'Pendamping',
+    'isPopular': false,
+    'isRecommended': true,
+    'rating': 4.7,
+    'reviewCount': 98,
+    'isAvailable': true,
+    'imageUrl': '',
   },
   {
-    'namaMenu': 'Jeruk Hangat',
-    'kategori': 'Minuman',
-    'harga': 8000,
-    'deskripsi': 'Gula normal / sedikit.',
-    'isTersedia': true,
+    'name': 'Es Teh Manis',
+    'description':
+        'Teh seduh segar dengan es batu dan tingkat manis pas penghilang dahaga.',
+    'price': 5000,
+    'category': 'Minuman',
+    'isPopular': true,
+    'isRecommended': false,
+    'rating': 4.7,
+    'reviewCount': 310,
+    'isAvailable': true,
+    'imageUrl': '',
   },
   {
-    'namaMenu': 'Es Kosong',
-    'kategori': 'Minuman',
-    'harga': 3000,
-    'deskripsi': 'Gelas es batu.',
-    'isTersedia': true,
+    'name': 'Es Jeruk Segar',
+    'description':
+        'Perasan jeruk asli dingin manis segar, cocok menemani hidangan bakaran.',
+    'price': 8000,
+    'category': 'Minuman',
+    'isPopular': false,
+    'isRecommended': true,
+    'rating': 4.7,
+    'reviewCount': 89,
+    'isAvailable': true,
+    'imageUrl': '',
   },
 ];
 
@@ -92,7 +147,7 @@ class SeedResult {
 }
 
 /// Mengisi 8 menu awal ke koleksi `menus` secara idempoten (tidak menggandakan
-/// menu jika `namaMenu` sudah ada). Menggunakan Auto ID sesuai rancangan.
+/// menu jika dokumen dengan `name` atau `namaMenu` yang sama sudah ada).
 ///
 /// Melempar [StateError] jika dijalankan pada build rilis atau belum login.
 Future<SeedResult> seedInitialMenus({
@@ -117,23 +172,38 @@ Future<SeedResult> seedInitialMenus({
   var skipped = 0;
 
   for (final menu in initialMenus) {
-    final existing = await menusRef
-        .where('namaMenu', isEqualTo: menu['namaMenu'])
+    final menuName = menu['name'] as String;
+    final existingByName = await menusRef
+        .where('name', isEqualTo: menuName)
         .limit(1)
         .get();
 
-    if (existing.docs.isNotEmpty) {
+    if (existingByName.docs.isNotEmpty) {
+      skipped++;
+      continue;
+    }
+
+    final existingByLegacyName = await menusRef
+        .where('namaMenu', isEqualTo: menuName)
+        .limit(1)
+        .get();
+
+    if (existingByLegacyName.docs.isNotEmpty) {
       skipped++;
       continue;
     }
 
     await menusRef.add({
-      'namaMenu': menu['namaMenu'] as String,
-      'kategori': menu['kategori'] as String,
-      'harga': menu['harga'] as int,
-      'deskripsi': menu['deskripsi'] as String,
-      'isTersedia': menu['isTersedia'] as bool,
-      'updatedAt': FieldValue.serverTimestamp(),
+      'name': menuName,
+      'description': menu['description'] as String,
+      'price': menu['price'] as int,
+      'category': menu['category'] as String,
+      'isPopular': menu['isPopular'] as bool,
+      'isRecommended': menu['isRecommended'] as bool,
+      'rating': (menu['rating'] as num).toDouble(),
+      'reviewCount': menu['reviewCount'] as int,
+      'isAvailable': menu['isAvailable'] as bool,
+      'imageUrl': menu['imageUrl'] as String,
     });
     added++;
   }
@@ -168,7 +238,7 @@ class _SeedAppState extends State<_SeedApp> {
   static const String _seedPassword = String.fromEnvironment('SEED_PASSWORD');
 
   bool _isLoading = true;
-  String _message = 'Menjalankan seeding 8 menu awal...';
+  String _message = 'Menjalankan seeding 8 menu awal Warung Sate Ayam Annie...';
   bool _isError = false;
 
   @override
@@ -215,7 +285,8 @@ class _SeedAppState extends State<_SeedApp> {
       setState(() {
         _isLoading = false;
         _isError = true;
-        _message = 'Gagal login admin (${e.code}): ${e.message ?? 'Terjadi kesalahan.'}';
+        _message =
+            'Gagal login admin (${e.code}): ${e.message ?? 'Terjadi kesalahan.'}';
       });
     } on FirebaseException catch (e) {
       debugPrint('Error Firestore saat seeding: ${e.code} - ${e.message}');
@@ -224,7 +295,7 @@ class _SeedAppState extends State<_SeedApp> {
         _isLoading = false;
         _isError = true;
         _message =
-            'Gagal menulis ke Firestore (${e.code}): ${e.message ?? 'Pastikan akun memiliki role admin.'}';
+            'Gagal menulis ke Firestore (${e.code}): ${e.message ?? 'Pastikan akun memiliki role admin dan firestore.rules sudah di-deploy.'}';
       });
     } catch (e) {
       debugPrint('Error saat seeding: $e');

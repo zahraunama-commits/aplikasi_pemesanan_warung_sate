@@ -4,11 +4,12 @@ import 'package:flutter_kelompok_keren/services/cart_service.dart';
 import 'package:flutter_kelompok_keren/services/menu_service.dart';
 import 'package:flutter_kelompok_keren/widgets/menu_card.dart';
 
-/// Tab Katalog & Pencarian Menu untuk POV Pelanggan (Fitur 2).
+/// Tab Katalog & Pencarian Menu untuk POV Pelanggan.
 ///
-/// Tampilan mengikuti referensi desain merah-putih-kuning dengan header merah
-/// melengkung, kolom pencarian pill putih, banner promo kuning, filter kategori,
-/// dan daftar kartu menu membulat tanpa mengubah logika Firestore.
+/// Tampilan mengikuti tema merah-putih-kuning/emas dengan header merah
+/// melengkung, kolom pencarian pill putih, banner promo kuning/emas,
+/// filter kategori, daftar kartu menu real-time dari Firestore, serta
+/// state kosong/error lengkap dengan tombol **Muat Ulang**.
 class MenuCatalogTab extends StatefulWidget {
   const MenuCatalogTab({
     super.key,
@@ -16,12 +17,17 @@ class MenuCatalogTab extends StatefulWidget {
     required this.cartService,
     this.userName = 'Pelanggan',
     this.onCartTap,
+    this.selectedCategoryListenable,
   });
 
   final MenuService menuService;
   final CartService cartService;
   final String userName;
   final VoidCallback? onCartTap;
+
+  /// Opsional: memungkinkan halaman Beranda memilih kategori secara langsung
+  /// saat pelanggan menekan pintasan kategori.
+  final ValueNotifier<String>? selectedCategoryListenable;
 
   @override
   State<MenuCatalogTab> createState() => _MenuCatalogTabState();
@@ -39,13 +45,50 @@ class _MenuCatalogTabState extends State<MenuCatalogTab> {
     super.initState();
     _menuStream = widget.menuService.watchMenus();
     _searchController.addListener(_handleSearchChanged);
+
+    final externalCategory = widget.selectedCategoryListenable;
+    if (externalCategory != null) {
+      _selectedCategory = externalCategory.value;
+      externalCategory.addListener(_handleExternalCategoryChanged);
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant MenuCatalogTab oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.selectedCategoryListenable !=
+        widget.selectedCategoryListenable) {
+      oldWidget.selectedCategoryListenable
+          ?.removeListener(_handleExternalCategoryChanged);
+      final next = widget.selectedCategoryListenable;
+      if (next != null) {
+        _selectedCategory = next.value;
+        next.addListener(_handleExternalCategoryChanged);
+      }
+    }
   }
 
   @override
   void dispose() {
+    widget.selectedCategoryListenable
+        ?.removeListener(_handleExternalCategoryChanged);
     _searchController.removeListener(_handleSearchChanged);
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _handleExternalCategoryChanged() {
+    final next = widget.selectedCategoryListenable?.value;
+    if (next == null || next == _selectedCategory) return;
+    setState(() => _selectedCategory = next);
+  }
+
+  void _selectCategory(String category) {
+    setState(() => _selectedCategory = category);
+    final external = widget.selectedCategoryListenable;
+    if (external != null && external.value != category) {
+      external.value = category;
+    }
   }
 
   void _handleSearchChanged() {
@@ -59,17 +102,25 @@ class _MenuCatalogTabState extends State<MenuCatalogTab> {
   }
 
   void _resetFilters() {
-    setState(() {
-      _selectedCategory = MenuModel.kategoriSemua;
-      _searchQuery = '';
-    });
+    _selectCategory(MenuModel.kategoriSemua);
+    setState(() => _searchQuery = '');
     _searchController.clear();
   }
 
-  void _retryStream() {
+  Future<void> _retryStream() async {
     setState(() {
       _menuStream = widget.menuService.watchMenus();
     });
+  }
+
+  List<String> _buildCategoryList(List<MenuModel> allMenus) {
+    final categories = <String>[...MenuModel.filterCategories];
+    for (final menu in allMenus) {
+      if (!categories.contains(menu.kategori)) {
+        categories.add(menu.kategori);
+      }
+    }
+    return categories;
   }
 
   void _handleAddToCart(MenuModel menu) {
@@ -134,7 +185,7 @@ class _MenuCatalogTabState extends State<MenuCatalogTab> {
                   iconColor: colors.error,
                   title: 'Gagal Memuat Menu',
                   message: MenuService.mapErrorMessage(snapshot.error!),
-                  actionLabel: 'Coba Lagi',
+                  actionLabel: 'Muat Ulang',
                   actionIcon: Icons.refresh_rounded,
                   onAction: _retryStream,
                 );
@@ -148,17 +199,23 @@ class _MenuCatalogTabState extends State<MenuCatalogTab> {
                   title: 'Belum Ada Menu',
                   message:
                       'Belum ada menu tersedia saat ini. Pastikan 8 menu awal '
-                      'sudah ditambahkan pada koleksi menus di Firestore.',
+                      'Warung Sate Ayam Annie sudah ditambahkan pada koleksi '
+                      'menus di Firestore.',
                   actionLabel: 'Muat Ulang',
                   actionIcon: Icons.refresh_rounded,
                   onAction: _retryStream,
                 );
               }
 
+              final categories = _buildCategoryList(allMenus);
+              final activeCategory = categories.contains(_selectedCategory)
+                  ? _selectedCategory
+                  : MenuModel.kategoriSemua;
+
               final filteredMenus = allMenus
                   .where(
                     (menu) => menu.matchesFilter(
-                      selectedCategory: _selectedCategory,
+                      selectedCategory: activeCategory,
                       query: _searchQuery,
                     ),
                   )
@@ -170,106 +227,100 @@ class _MenuCatalogTabState extends State<MenuCatalogTab> {
                   final availableCount =
                       filteredMenus.where((m) => m.isTersedia).length;
 
-                  return CustomScrollView(
-                    slivers: [
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                          child: _PromoBanner(
-                            onTap: () {
-                              setState(() {
-                                _selectedCategory = MenuModel.kategoriUtama;
-                              });
-                            },
+                  return RefreshIndicator(
+                    onRefresh: _retryStream,
+                    child: CustomScrollView(
+                      physics: const AlwaysScrollableScrollPhysics(),
+                      slivers: [
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                            child: _PromoBanner(
+                              onTap: () =>
+                                  _selectCategory(MenuModel.kategoriUtama),
+                            ),
                           ),
                         ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: SingleChildScrollView(
-                          scrollDirection: Axis.horizontal,
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
-                          child: Row(
-                            children: [
-                              for (var i = 0;
-                                  i < MenuModel.filterCategories.length;
-                                  i++) ...[
-                                if (i > 0) const SizedBox(width: 8),
-                                _CategoryChip(
-                                  label: MenuModel.filterCategories[i],
-                                  selected: _selectedCategory ==
-                                      MenuModel.filterCategories[i],
-                                  onSelected: () {
-                                    setState(() {
-                                      _selectedCategory =
-                                          MenuModel.filterCategories[i];
-                                    });
-                                  },
+                        SliverToBoxAdapter(
+                          child: SingleChildScrollView(
+                            scrollDirection: Axis.horizontal,
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+                            child: Row(
+                              children: [
+                                for (var i = 0; i < categories.length; i++) ...[
+                                  if (i > 0) const SizedBox(width: 8),
+                                  _CategoryChip(
+                                    label: categories[i],
+                                    selected: activeCategory == categories[i],
+                                    onSelected: () =>
+                                        _selectCategory(categories[i]),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ),
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+                            child: Row(
+                              children: [
+                                Text(
+                                  activeCategory == MenuModel.kategoriSemua
+                                      ? 'Semua Menu'
+                                      : 'Kategori $activeCategory',
+                                  style: theme.textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.onSurface,
+                                  ),
+                                ),
+                                const Spacer(),
+                                Text(
+                                  '$availableCount/${filteredMenus.length} tersedia',
+                                  style: theme.textTheme.labelMedium?.copyWith(
+                                    color: colors.primary,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                               ],
-                            ],
+                            ),
                           ),
                         ),
-                      ),
-                      SliverToBoxAdapter(
-                        child: Padding(
-                          padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
-                          child: Row(
-                            children: [
-                              Text(
-                                _selectedCategory == MenuModel.kategoriSemua
-                                    ? 'Menu Pilihan'
-                                    : 'Kategori $_selectedCategory',
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  color: colors.onSurface,
-                                ),
-                              ),
-                              const Spacer(),
-                              Text(
-                                '$availableCount/${filteredMenus.length} tersedia',
-                                style: theme.textTheme.labelMedium?.copyWith(
-                                  color: colors.primary,
-                                  fontWeight: FontWeight.w700,
-                                ),
-                              ),
-                            ],
+                        if (filteredMenus.isEmpty)
+                          SliverFillRemaining(
+                            hasScrollBody: false,
+                            child: _StateFeedback(
+                              icon: Icons.search_off_rounded,
+                              iconColor: colors.primary,
+                              title: 'Menu Tidak Ditemukan',
+                              message:
+                                  'Tidak ada menu yang cocok dengan pencarian atau '
+                                  'kategori "$activeCategory".',
+                              actionLabel: 'Reset Filter',
+                              actionIcon: Icons.filter_alt_off_rounded,
+                              onAction: _resetFilters,
+                            ),
+                          )
+                        else
+                          SliverPadding(
+                            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+                            sliver: SliverList.separated(
+                              itemCount: filteredMenus.length,
+                              separatorBuilder: (_, _) =>
+                                  const SizedBox(height: 12),
+                              itemBuilder: (context, index) {
+                                final menu = filteredMenus[index];
+                                return MenuCard(
+                                  menu: menu,
+                                  quantityInCart:
+                                      widget.cartService.quantityFor(menu.id),
+                                  onAddToCart: () => _handleAddToCart(menu),
+                                );
+                              },
+                            ),
                           ),
-                        ),
-                      ),
-                      if (filteredMenus.isEmpty)
-                        SliverFillRemaining(
-                          hasScrollBody: false,
-                          child: _StateFeedback(
-                            icon: Icons.search_off_rounded,
-                            iconColor: colors.primary,
-                            title: 'Menu Tidak Ditemukan',
-                            message:
-                                'Tidak ada menu yang cocok dengan pencarian atau '
-                                'kategori "$_selectedCategory".',
-                            actionLabel: 'Reset Filter',
-                            actionIcon: Icons.filter_alt_off_rounded,
-                            onAction: _resetFilters,
-                          ),
-                        )
-                      else
-                        SliverPadding(
-                          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                          sliver: SliverList.separated(
-                            itemCount: filteredMenus.length,
-                            separatorBuilder: (_, _) =>
-                                const SizedBox(height: 12),
-                            itemBuilder: (context, index) {
-                              final menu = filteredMenus[index];
-                              return MenuCard(
-                                menu: menu,
-                                quantityInCart:
-                                    widget.cartService.quantityFor(menu.id),
-                                onAddToCart: () => _handleAddToCart(menu),
-                              );
-                            },
-                          ),
-                        ),
-                    ],
+                      ],
+                    ),
                   );
                 },
               );
@@ -330,7 +381,7 @@ class _CustomerRedHeader extends StatelessWidget {
                     Row(
                       children: [
                         Icon(
-                          Icons.location_on_outlined,
+                          Icons.restaurant_menu_rounded,
                           size: 14,
                           color: Colors.white.withValues(alpha: 0.88),
                         ),
@@ -351,7 +402,7 @@ class _CustomerRedHeader extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      'Halo, $userName!',
+                      'Daftar Menu',
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -414,7 +465,7 @@ class _CustomerRedHeader extends StatelessWidget {
             decoration: InputDecoration(
               filled: true,
               fillColor: Colors.white,
-              hintText: 'Cari sate, keripik, minuman...',
+              hintText: 'Cari sate, gule, lontong, minuman...',
               hintStyle: TextStyle(
                 color: colors.onSurfaceVariant.withValues(alpha: 0.8),
                 fontSize: 14,

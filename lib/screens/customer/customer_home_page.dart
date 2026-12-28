@@ -1,15 +1,16 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_kelompok_keren/models/menu_model.dart';
 import 'package:flutter_kelompok_keren/models/user_model.dart';
+import 'package:flutter_kelompok_keren/screens/customer/customer_beranda_tab.dart';
 import 'package:flutter_kelompok_keren/screens/customer/menu_catalog_tab.dart';
 import 'package:flutter_kelompok_keren/services/cart_service.dart';
 import 'package:flutter_kelompok_keren/services/menu_service.dart';
 
 /// Shell utama POV Pelanggan (`role == 'customer'`) bergaya merah-putih-kuning
-/// dengan Bottom Navigation Bar 4 tab: Menu, Keranjang, Riwayat, dan Profil.
+/// dengan Bottom Navigation Bar 5 tab: Beranda, Menu, Keranjang, Pesanan, dan Profil.
 ///
-/// Logika Firestore/Auth tidak diubah; tab Keranjang & Riwayat masih berupa
-/// tampilan siap-integrasi menuju Fitur 3 & Fitur 4A.
+/// Logika checkout milik Vera (`_CustomerCartPreviewTab`) dan halaman admin
+/// milik Zara tidak diubah.
 class CustomerHomePage extends StatefulWidget {
   const CustomerHomePage({
     super.key,
@@ -34,6 +35,8 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
   late final MenuService _menuService;
   late final CartService _cartService;
   late final bool _ownsCartService;
+  final ValueNotifier<String> _selectedMenuCategory =
+      ValueNotifier<String>(MenuModel.kategoriSemua);
 
   int _selectedIndex = 0;
 
@@ -52,10 +55,16 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
 
   @override
   void dispose() {
+    _selectedMenuCategory.dispose();
     if (_ownsCartService) {
       _cartService.dispose();
     }
     super.dispose();
+  }
+
+  void _openMenuWithCategory(String category) {
+    _selectedMenuCategory.value = category;
+    setState(() => _selectedIndex = 1);
   }
 
   @override
@@ -67,26 +76,36 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
       body: IndexedStack(
         index: _selectedIndex,
         children: [
+          CustomerBerandaTab(
+            menuService: _menuService,
+            cartService: _cartService,
+            userName: widget.user.nama,
+            onCartTap: () => setState(() => _selectedIndex = 2),
+            onBrowseAllMenu: () =>
+                _openMenuWithCategory(MenuModel.kategoriSemua),
+            onSelectCategory: _openMenuWithCategory,
+          ),
           MenuCatalogTab(
             menuService: _menuService,
             cartService: _cartService,
             userName: widget.user.nama,
-            onCartTap: () => setState(() => _selectedIndex = 1),
+            selectedCategoryListenable: _selectedMenuCategory,
+            onCartTap: () => setState(() => _selectedIndex = 2),
           ),
           _CustomerCartPreviewTab(
             cartService: _cartService,
-            onBrowseMenu: () => setState(() => _selectedIndex = 0),
+            onBrowseMenu: () => setState(() => _selectedIndex = 1),
           ),
           _CustomerHistoryPlaceholderTab(
-            onBrowseMenu: () => setState(() => _selectedIndex = 0),
+            onBrowseMenu: () => setState(() => _selectedIndex = 1),
           ),
           _CustomerProfileTab(
             user: widget.user,
             isSigningOut: widget.isSigningOut,
             onSignOut: widget.onSignOut,
-            onOpenHistory: () => setState(() => _selectedIndex = 2),
-            onOpenCart: () => setState(() => _selectedIndex = 1),
-            onOpenMenu: () => setState(() => _selectedIndex = 0),
+            onOpenHistory: () => setState(() => _selectedIndex = 3),
+            onOpenCart: () => setState(() => _selectedIndex = 2),
+            onOpenMenu: () => setState(() => _selectedIndex = 1),
           ),
         ],
       ),
@@ -112,6 +131,11 @@ class _CustomerHomePageState extends State<CustomerHomePage> {
                 setState(() => _selectedIndex = index);
               },
               destinations: [
+                const NavigationDestination(
+                  icon: Icon(Icons.home_outlined),
+                  selectedIcon: Icon(Icons.home_rounded),
+                  label: 'Beranda',
+                ),
                 const NavigationDestination(
                   icon: Icon(Icons.restaurant_menu_outlined),
                   selectedIcon: Icon(Icons.restaurant_menu_rounded),
