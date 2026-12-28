@@ -25,20 +25,44 @@ class MenuService {
       _firestore.collection('menus');
 
   /// Stream real-time seluruh menu valid dari koleksi `menus`, diurutkan
-  /// berdasarkan kategori (`Utama` → `Pendamping` → `Minuman`), urutan
-  /// 8 menu awal Warung Sate Ayam Annie, lalu abjad `namaMenu`.
+  /// berdasarkan kategori (`Utama` → `Pendamping` → `Minuman`), urutan katalog
+  /// Warung Sate Ayam Annie, lalu abjad nama menu.
   Stream<List<MenuModel>> watchMenus() {
-    return _menusRef.snapshots().map((snapshot) {
-      final menus = <MenuModel>[];
-      for (final doc in snapshot.docs) {
-        final parsed = MenuModel.tryFromFirestore(doc);
-        if (parsed != null) {
-          menus.add(parsed);
-        }
+    return _menusRef.snapshots().map(_parseAndSortMenus);
+  }
+
+  /// Query real-time menu populer (`isPopular == true`) tanpa composite index.
+  Stream<List<MenuModel>> watchPopularMenus() {
+    return _menusRef
+        .where('isPopular', isEqualTo: true)
+        .snapshots()
+        .map((snapshot) => _parseAndSortMenus(snapshot, featured: true));
+  }
+
+  /// Query real-time menu rekomendasi (`isRecommended == true`) tanpa
+  /// composite index.
+  Stream<List<MenuModel>> watchRecommendedMenus() {
+    return _menusRef
+        .where('isRecommended', isEqualTo: true)
+        .snapshots()
+        .map((snapshot) => _parseAndSortMenus(snapshot, featured: true));
+  }
+
+  List<MenuModel> _parseAndSortMenus(
+    QuerySnapshot<Map<String, dynamic>> snapshot, {
+    bool featured = false,
+  }) {
+    final menus = <MenuModel>[];
+    for (final doc in snapshot.docs) {
+      final parsed = MenuModel.tryFromFirestore(doc);
+      if (parsed != null) {
+        menus.add(parsed);
       }
-      menus.sort(MenuModel.compareForDisplay);
-      return menus;
-    });
+    }
+    menus.sort(
+      featured ? MenuModel.compareFeatured : MenuModel.compareForDisplay,
+    );
+    return menus;
   }
 
   /// Memetakan error stream Firestore menjadi pesan Bahasa Indonesia.
@@ -47,7 +71,9 @@ class MenuService {
       return error.message;
     }
     if (error is FirebaseException) {
-      debugPrint('MenuService FirebaseException [${error.code}]: ${error.message}');
+      debugPrint(
+        'MenuService FirebaseException [${error.code}]: ${error.message}',
+      );
       switch (error.code) {
         case 'unavailable':
         case 'deadline-exceeded':

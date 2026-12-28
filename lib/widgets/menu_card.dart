@@ -3,8 +3,9 @@ import 'package:flutter_kelompok_keren/models/menu_model.dart';
 
 /// Kartu tampilan satu item menu bergaya kartu putih membulat merah-putih-kuning.
 ///
-/// Seluruh aksi tambah tetap meneruskan ke `onAddToCart` dan menonaktifkan
-/// tombol saat `menu.isTersedia == false`.
+/// Menampilkan `imageUrl` (dengan fallback ikon kategori bila kosong/gagal),
+/// rating + jumlah ulasan, badge Populer/Rekomendasi, status ketersediaan, dan
+/// meneruskan aksi tambah ke `onAddToCart` (dinonaktifkan saat habis).
 class MenuCard extends StatelessWidget {
   const MenuCard({
     super.key,
@@ -46,7 +47,11 @@ class MenuCard extends StatelessWidget {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              _CategoryIconBox(style: categoryStyle, isAvailable: available),
+              _MenuThumbnail(
+                menu: menu,
+                style: categoryStyle,
+                isAvailable: available,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -73,7 +78,10 @@ class MenuCard extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 3),
-                    Row(
+                    Wrap(
+                      spacing: 6,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
                         Text(
                           menu.kategori,
@@ -82,31 +90,45 @@ class MenuCard extends StatelessWidget {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        if (quantityInCart > 0) ...[
-                          const SizedBox(width: 6),
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 7,
-                                vertical: 1.5,
+                        if (menu.rating > 0)
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.star_rounded,
+                                size: 13.5,
+                                color: Color(0xFFF59F00),
                               ),
-                              decoration: BoxDecoration(
-                                color: colors.secondaryContainer,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              child: Text(
-                                '$quantityInCart dipilih',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                  color: Color(0xFF7A5300),
-                                  fontSize: 10.5,
+                              const SizedBox(width: 2),
+                              Text(
+                                menu.reviewCount > 0
+                                    ? '${menu.ratingFormatted} (${menu.reviewCount})'
+                                    : menu.ratingFormatted,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: colors.onSurface,
                                   fontWeight: FontWeight.w700,
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
+                        if (menu.isPopular)
+                          const _TagPill(
+                            label: 'Populer',
+                            backgroundColor: Color(0xFFFFF4D1),
+                            textColor: Color(0xFF7A5300),
+                          ),
+                        if (!menu.isPopular && menu.isRecommended)
+                          const _TagPill(
+                            label: 'Rekomendasi',
+                            backgroundColor: Color(0xFFFDECEC),
+                            textColor: Color(0xFFA61E1E),
+                          ),
+                        if (quantityInCart > 0)
+                          _TagPill(
+                            label: '$quantityInCart dipilih',
+                            backgroundColor: colors.secondaryContainer,
+                            textColor: const Color(0xFF7A5300),
+                          ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -186,23 +208,89 @@ class MenuCard extends StatelessWidget {
   }
 }
 
-class _CategoryIconBox extends StatelessWidget {
-  const _CategoryIconBox({
-    required this.style,
-    required this.isAvailable,
+/// Thumbnail menu reusable (dipakai juga oleh kartu Beranda).
+///
+/// Urutan tampilan gambar:
+/// 1. `imageUrl` dari Firestore (`Image.network`) jika valid.
+/// 2. Fallback aset lokal (`assets/images/*.jpg`) jika `imageUrl` kosong atau
+///    gagal dimuat.
+/// 3. Fallback ikon kategori jika aset lokal tidak tersedia.
+class MenuThumbnail extends StatelessWidget {
+  const MenuThumbnail({
+    super.key,
+    required this.menu,
+    this.width = 78,
+    this.height = 78,
+    this.borderRadius = 16,
+    this.iconSize = 34,
   });
 
-  final _CategoryVisualStyle style;
-  final bool isAvailable;
+  final MenuModel menu;
+  final double width;
+  final double height;
+  final double borderRadius;
+  final double iconSize;
 
   @override
   Widget build(BuildContext context) {
+    final style = _CategoryVisualStyle.fromCategory(menu.kategori);
+    return _MenuThumbnail(
+      menu: menu,
+      style: style,
+      isAvailable: menu.isTersedia,
+      width: width,
+      height: height,
+      borderRadius: borderRadius,
+      iconSize: iconSize,
+    );
+  }
+}
+
+class _MenuThumbnail extends StatelessWidget {
+  const _MenuThumbnail({
+    required this.menu,
+    required this.style,
+    required this.isAvailable,
+    this.width = 78,
+    this.height = 78,
+    this.borderRadius = 16,
+    this.iconSize = 34,
+  });
+
+  final MenuModel menu;
+  final _CategoryVisualStyle style;
+  final bool isAvailable;
+  final double width;
+  final double height;
+  final double borderRadius;
+  final double iconSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final iconFallback = Center(
+      child: Icon(
+        style.icon,
+        color: isAvailable ? style.accentColor : const Color(0xFF9C938B),
+        size: iconSize,
+      ),
+    );
+
+    final assetPath = menu.localAssetPath;
+    final localFallback = assetPath != null
+        ? Image.asset(
+            assetPath,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => iconFallback,
+          )
+        : iconFallback;
+
     return Container(
-      width: 78,
-      height: 78,
+      width: width,
+      height: height,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: isAvailable ? style.backgroundColor : const Color(0xFFEEEAE6),
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(borderRadius),
         border: Border.all(
           color: isAvailable
               ? style.accentColor.withValues(alpha: 0.25)
@@ -210,34 +298,79 @@ class _CategoryIconBox extends StatelessWidget {
         ),
       ),
       child: Stack(
-        alignment: Alignment.center,
+        fit: StackFit.expand,
         children: [
-          Icon(
-            style.icon,
-            color: isAvailable ? style.accentColor : const Color(0xFF9C938B),
-            size: 34,
-          ),
+          if (menu.hasValidImageUrl)
+            Image.network(
+              menu.imageUrl,
+              fit: BoxFit.cover,
+              errorBuilder: (_, _, _) => localFallback,
+              loadingBuilder: (context, child, loadingProgress) {
+                if (loadingProgress == null) return child;
+                return localFallback;
+              },
+            )
+          else
+            localFallback,
           if (!isAvailable)
             Positioned(
+              left: 0,
+              right: 0,
               bottom: 6,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFC92A2A),
-                  borderRadius: BorderRadius.circular(999),
-                ),
-                child: const Text(
-                  'HABIS',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 8.5,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.4,
+              child: Center(
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFC92A2A),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: const Text(
+                    'HABIS',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 8.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.4,
+                    ),
                   ),
                 ),
               ),
             ),
         ],
+      ),
+    );
+  }
+}
+
+class _TagPill extends StatelessWidget {
+  const _TagPill({
+    required this.label,
+    required this.backgroundColor,
+    required this.textColor,
+  });
+
+  final String label;
+  final Color backgroundColor;
+  final Color textColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Text(
+        label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: TextStyle(
+          color: textColor,
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+        ),
       ),
     );
   }
