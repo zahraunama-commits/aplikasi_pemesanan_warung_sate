@@ -120,8 +120,8 @@ class MenuCard extends StatelessWidget {
                         if (!menu.isPopular && menu.isRecommended)
                           const _TagPill(
                             label: 'Rekomendasi',
-                            backgroundColor: Color(0xFFFDECEC),
-                            textColor: Color(0xFFA61E1E),
+                            backgroundColor: Color(0xFFFFE8C7),
+                            textColor: Color(0xFF542A16),
                           ),
                         if (quantityInCart > 0)
                           _TagPill(
@@ -322,7 +322,7 @@ class _MenuThumbnail extends StatelessWidget {
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
-                    color: const Color(0xFFC92A2A),
+                    color: const Color(0xFF9B572C),
                     borderRadius: BorderRadius.circular(999),
                   ),
                   child: const Text(
@@ -384,9 +384,9 @@ class _AvailabilityBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final bgColor =
-        isAvailable ? const Color(0xFFE6F6EC) : const Color(0xFFFDECEC);
+        isAvailable ? const Color(0xFFE6F6EC) : const Color(0xFFFFECE5);
     final textColor =
-        isAvailable ? const Color(0xFF1A7F44) : const Color(0xFFC92A2A);
+        isAvailable ? const Color(0xFF1A7F44) : const Color(0xFFB8421B);
 
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
@@ -422,26 +422,26 @@ class _CategoryVisualStyle {
       case MenuModel.kategoriUtama:
         return const _CategoryVisualStyle(
           icon: Icons.local_fire_department_rounded,
-          accentColor: Color(0xFFC92A2A),
-          backgroundColor: Color(0xFFFDECEC),
+          accentColor: Color(0xFFF28C28),
+          backgroundColor: Color(0xFFFFE8C7),
         );
       case MenuModel.kategoriPendamping:
         return const _CategoryVisualStyle(
           icon: Icons.rice_bowl_rounded,
-          accentColor: Color(0xFFC47A00),
-          backgroundColor: Color(0xFFFFF4D1),
+          accentColor: Color(0xFF9B572C),
+          backgroundColor: Color(0xFFFFF0C7),
         );
       case MenuModel.kategoriMinuman:
         return const _CategoryVisualStyle(
           icon: Icons.local_drink_rounded,
-          accentColor: Color(0xFF0E7490),
-          backgroundColor: Color(0xFFE6F5F9),
+          accentColor: Color(0xFF542A16),
+          backgroundColor: Color(0xFFFFF3DF),
         );
       default:
         return const _CategoryVisualStyle(
           icon: Icons.restaurant_menu_rounded,
-          accentColor: Color(0xFFC92A2A),
-          backgroundColor: Color(0xFFFDECEC),
+          accentColor: Color(0xFFF28C28),
+          backgroundColor: Color(0xFFFFE8C7),
         );
     }
   }

@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:flutter_kelompok_keren/models/menu_model.dart';
 import 'package:flutter_kelompok_keren/services/cart_service.dart';
 import 'package:flutter_kelompok_keren/services/menu_service.dart';
+import 'package:flutter_kelompok_keren/widgets/custom_animation.dart';
 import 'package:flutter_kelompok_keren/widgets/menu_card.dart';
+import 'package:flutter_kelompok_keren/widgets/satay_mascot.dart';
 
 /// Halaman Beranda POV Pelanggan yang terhubung real-time ke koleksi
 /// Cloud Firestore `menus`.
@@ -389,14 +391,14 @@ class _BerandaRedHeader extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(16, topPadding + 14, 16, 18),
       decoration: BoxDecoration(
-        color: colors.primary,
+        gradient: SateKuColors.headerGradient,
         borderRadius: const BorderRadius.vertical(
           bottom: Radius.circular(26),
         ),
         boxShadow: [
           BoxShadow(
-            color: colors.primary.withValues(alpha: 0.2),
-            blurRadius: 14,
+            color: SateKuColors.darkBrown.withValues(alpha: 0.22),
+            blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
@@ -547,21 +549,15 @@ class _BerandaPromoBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
-
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 14, 10, 14),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFFFCA28), Color(0xFFFFB300)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        gradient: SateKuColors.bannerGradient,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFFFB300).withValues(alpha: 0.28),
-            blurRadius: 14,
+            color: SateKuColors.satayOrange.withValues(alpha: 0.30),
+            blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
@@ -573,36 +569,36 @@ class _BerandaPromoBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'WARUNG SATE AYAM ANNIE',
+                  'SATEKU • WARUNG ANNIE',
                   style: TextStyle(
-                    color: colors.primary,
+                    color: SateKuColors.darkBrown.withValues(alpha: 0.85),
                     fontSize: 10.5,
                     fontWeight: FontWeight.w800,
                     letterSpacing: 0.7,
                   ),
                 ),
                 const SizedBox(height: 4),
-                Text(
+                const Text(
                   'Bumbu kacang khas, dibakar hangat setiap pesanan!',
                   style: TextStyle(
-                    color: colors.onSurface,
+                    color: SateKuColors.darkBrown,
                     fontSize: 15.5,
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w900,
                     height: 1.22,
                   ),
                 ),
                 const SizedBox(height: 10),
                 SizedBox(
-                  height: 32,
+                  height: 34,
                   child: ElevatedButton(
                     onPressed: onTap,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: colors.primary,
+                      backgroundColor: SateKuColors.darkBrown,
                       foregroundColor: Colors.white,
                       padding: const EdgeInsets.symmetric(horizontal: 14),
                       textStyle: const TextStyle(
                         fontSize: 12,
-                        fontWeight: FontWeight.w700,
+                        fontWeight: FontWeight.w800,
                       ),
                     ),
                     child: const Text('Jelajahi Menu'),
@@ -611,19 +607,11 @@ class _BerandaPromoBanner extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          Container(
-            width: 68,
-            height: 68,
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.9),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              Icons.local_fire_department_rounded,
-              color: colors.primary,
-              size: 36,
-            ),
+          const SizedBox(width: 6),
+          const SatayMascot(
+            size: 76,
+            showGlow: false,
+            showSteam: false,
           ),
         ],
       ),
@@ -640,26 +628,26 @@ class _CategoryShortcutRow extends StatelessWidget {
     (
       label: MenuModel.kategoriUtama,
       icon: Icons.local_fire_department_rounded,
-      color: Color(0xFFC92A2A),
-      bg: Color(0xFFFDECEC),
+      color: SateKuColors.satayOrange,
+      bg: SateKuColors.warmTint,
     ),
     (
       label: MenuModel.kategoriPendamping,
       icon: Icons.rice_bowl_rounded,
-      color: Color(0xFFC47A00),
-      bg: Color(0xFFFFF4D1),
+      color: SateKuColors.peanutBrown,
+      bg: Color(0xFFFFF0C7),
     ),
     (
       label: MenuModel.kategoriMinuman,
       icon: Icons.local_drink_rounded,
-      color: Color(0xFF0E7490),
-      bg: Color(0xFFE6F5F9),
+      color: Color(0xFFD98A16),
+      bg: SateKuColors.cream,
     ),
     (
       label: MenuModel.kategoriSemua,
       icon: Icons.grid_view_rounded,
-      color: Color(0xFF1F1B18),
-      bg: Color(0xFFEEE8E1),
+      color: SateKuColors.darkBrown,
+      bg: Color(0xFFF3E2CC),
     ),
   ];
 
@@ -815,12 +803,12 @@ class _PopularMenuCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: colors.surface,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: colors.outline),
+        border: Border.all(color: SateKuColors.softOrangeBorder),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFF4B3728).withValues(alpha: 0.05),
-            blurRadius: 12,
-            offset: const Offset(0, 4),
+            color: SateKuColors.darkBrown.withValues(alpha: 0.08),
+            blurRadius: 14,
+            offset: const Offset(0, 5),
           ),
         ],
       ),

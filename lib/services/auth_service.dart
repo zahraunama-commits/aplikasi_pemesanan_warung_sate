@@ -18,11 +18,9 @@ class AuthFailure implements Exception {
 
 /// Layanan autentikasi Firebase Auth dan pembacaan/penulisan awal `users/{uid}`.
 class AuthService {
-  AuthService({
-    FirebaseAuth? auth,
-    FirebaseFirestore? firestore,
-  })  : _auth = auth ?? FirebaseAuth.instance,
-        _firestore = firestore ?? FirebaseFirestore.instance;
+  AuthService({FirebaseAuth? auth, FirebaseFirestore? firestore})
+    : _auth = auth ?? FirebaseAuth.instance,
+      _firestore = firestore ?? FirebaseFirestore.instance;
 
   static const Duration _networkTimeout = Duration(seconds: 15);
 
@@ -37,6 +35,11 @@ class AuthService {
   /// Menandai proses pembuatan akun + dokumen profil sedang berlangsung agar
   /// `AuthGate` menunggu sampai dokumen `users/{uid}` selesai ditulis.
   final ValueNotifier<bool> isCreatingProfile = ValueNotifier<bool>(false);
+
+  /// Menandai proses verifikasi login & `role` sedang berlangsung agar
+  /// `AuthGate` tetap menahan `LoginPage` (tidak memunculkan dashboard yang
+  /// salah sesaat maupun menghilangkan pesan error bila `role` tidak cocok).
+  final ValueNotifier<bool> isVerifyingLogin = ValueNotifier<bool>(false);
 
   Stream<User?> get authStateChanges => _auth.authStateChanges();
   User? get currentUser => _auth.currentUser;
@@ -99,9 +102,14 @@ class AuthService {
   // ---------------------------------------------------------------------------
 
   /// Login dengan Email & Password lalu mengambil profil `users/{uid}`.
+  ///
+  /// Jika [expectedRole] diberikan (`'customer'` atau `'admin'`) dan tidak
+  /// sesuai dengan `role` akun di Firestore, sesi akan langsung dibatalkan
+  /// (`signOut`) dan [AuthFailure] dilempar dengan pesan yang sesuai.
   Future<UserModel> signInWithEmailAndPassword({
     required String email,
     required String password,
+    String? expectedRole,
   }) async {
     final normalizedEmail = email.trim().toLowerCase();
 
@@ -112,6 +120,10 @@ class AuthService {
     final passwordError = validatePassword(password);
     if (passwordError != null) {
       throw AuthFailure(passwordError, code: 'invalid-password');
+    }
+
+    if (expectedRole != null) {
+      isVerifyingLogin.value = true;
     }
 
     try {
@@ -130,7 +142,33 @@ class AuthService {
         );
       }
 
-      return await getUserProfile(user.uid);
+      final profile = await getUserProfile(user.uid);
+      if (expectedRole != null && profile.role != expectedRole) {
+        try {
+          await _auth.signOut().timeout(_networkTimeout);
+        } catch (signOutError) {
+          debugPrint('Gagal membatalkan sesi mismatch role: $signOutError');
+        }
+
+        if (expectedRole == UserModel.roleCustomer && profile.isAdmin) {
+          throw const AuthFailure(
+            'Akun ini adalah akun Admin. Silakan masuk melalui tab Login Admin.',
+            code: 'role-mismatch-admin',
+          );
+        }
+        if (expectedRole == UserModel.roleAdmin && profile.isCustomer) {
+          throw const AuthFailure(
+            'Akun ini adalah akun Pelanggan. Silakan masuk melalui tab Login Pelanggan.',
+            code: 'role-mismatch-customer',
+          );
+        }
+        throw const AuthFailure(
+          'Peran akun tidak sesuai dengan mode login yang dipilih.',
+          code: 'role-mismatch',
+        );
+      }
+
+      return profile;
     } on AuthFailure {
       rethrow;
     } on FirebaseAuthException catch (e) {
@@ -145,6 +183,10 @@ class AuthService {
     } catch (e) {
       debugPrint('Error tak terduga saat login: $e');
       throw const AuthFailure('Terjadi kesalahan. Silakan coba lagi.');
+    } finally {
+      if (expectedRole != null) {
+        isVerifyingLogin.value = false;
+      }
     }
   }
 
@@ -203,7 +245,9 @@ class AuthService {
             .set(newUser.toCreateMap())
             .timeout(_networkTimeout);
       } catch (profileError) {
-        debugPrint('Gagal menulis dokumen users/${createdUser.uid}: $profileError');
+        debugPrint(
+          'Gagal menulis dokumen users/${createdUser.uid}: $profileError',
+        );
 
         // Hindari akun Auth yatim tanpa dokumen profil.
         var rolledBack = false;
@@ -303,6 +347,7 @@ class AuthService {
 
   void dispose() {
     isCreatingProfile.dispose();
+    isVerifyingLogin.dispose();
   }
 
   // ---------------------------------------------------------------------------

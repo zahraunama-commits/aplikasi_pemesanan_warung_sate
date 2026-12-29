@@ -34,6 +34,44 @@ class _FakeMenuService implements MenuService {
       (menus) => menus.where((m) => m.isRecommended).toList(),
     );
   }
+
+  @override
+  Future<void> createMenu({
+    required String name,
+    required double price,
+    required String category,
+    required String description,
+    String imageUrl = '',
+    bool isAvailable = true,
+    bool isPopular = false,
+    bool isRecommended = false,
+    double rating = 0.0,
+    int reviewCount = 0,
+  }) async {}
+
+  @override
+  Future<void> updateMenu({
+    required String menuId,
+    required String name,
+    required double price,
+    required String category,
+    required String description,
+    required String imageUrl,
+    required bool isAvailable,
+    required bool isPopular,
+    required bool isRecommended,
+    double rating = 0.0,
+    int reviewCount = 0,
+  }) async {}
+
+  @override
+  Future<void> toggleMenuAvailability({
+    required MenuModel menu,
+    required bool isAvailable,
+  }) async {}
+
+  @override
+  Future<void> deleteMenu(String menuId) async {}
 }
 
 void main() {
@@ -251,14 +289,16 @@ void main() {
           ),
         ),
       );
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('Gagal Memuat Menu'), findsOneWidget);
       expect(find.text('Muat Ulang'), findsOneWidget);
 
       shouldFail = false;
       await tester.tap(find.text('Muat Ulang'));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
 
       expect(fakeService.watchCalls, 2);
       expect(find.text('Menu Populer'), findsOneWidget);
@@ -309,10 +349,12 @@ void main() {
         ),
       );
       controller.add(sampleMenus);
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
 
       await tester.enterText(find.byType(TextField), 'Lontong');
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
 
       expect(find.text('Hasil pencarian "Lontong"'), findsOneWidget);
       expect(

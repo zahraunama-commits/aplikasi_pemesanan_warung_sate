@@ -6,7 +6,10 @@ import 'package:flutter_kelompok_keren/models/user_model.dart';
 import 'package:flutter_kelompok_keren/screens/admin/admin_home_page.dart';
 import 'package:flutter_kelompok_keren/screens/auth/login_page.dart';
 import 'package:flutter_kelompok_keren/screens/customer/customer_home_page.dart';
+import 'package:flutter_kelompok_keren/screens/onboarding/onboarding_screen.dart';
+import 'package:flutter_kelompok_keren/screens/onboarding/splash_screen.dart';
 import 'package:flutter_kelompok_keren/services/auth_service.dart';
+import 'package:flutter_kelompok_keren/widgets/custom_animation.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -26,35 +29,37 @@ Future<void> main() async {
 }
 
 ThemeData _buildAppTheme() {
-  const background = Color(0xFFFAF6F2);
-  const surface = Color(0xFFFFFFFF);
-  const inputFill = Color(0xFFF3EFEA);
-  const border = Color(0xFFE8DFD6);
-  const primaryRed = Color(0xFFC92A2A);
-  const primaryRedDark = Color(0xFFA61E1E);
-  const accentYellow = Color(0xFFFFC226);
-  const onRed = Color(0xFFFFFFFF);
-  const textPrimary = Color(0xFF1F1B18);
-  const textMuted = Color(0xFF726860);
-  const errorColor = Color(0xFFC92A2A);
-  const errorContainer = Color(0xFFFDECEC);
+  const background = SateKuColors.cream;
+  const surface = Colors.white;
+  const inputFill = Colors.white;
+  const border = SateKuColors.softOrangeBorder;
+  const primaryOrange = SateKuColors.satayOrange;
+  const peanutBrown = SateKuColors.peanutBrown;
+  const goldenYellow = SateKuColors.goldenYellow;
+  const onPrimary = Colors.white;
+  const textPrimary = SateKuColors.darkBrown;
+  const textMuted = SateKuColors.textSecondary;
+  const errorColor = SateKuColors.errorRust;
+  const errorContainer = SateKuColors.errorTint;
 
   const colorScheme = ColorScheme.light(
-    primary: primaryRed,
-    onPrimary: onRed,
-    primaryContainer: Color(0xFFFDECEC),
-    onPrimaryContainer: primaryRedDark,
-    secondary: accentYellow,
+    primary: primaryOrange,
+    onPrimary: onPrimary,
+    primaryContainer: SateKuColors.warmTint,
+    onPrimaryContainer: SateKuColors.darkBrown,
+    secondary: goldenYellow,
     onSecondary: textPrimary,
-    secondaryContainer: Color(0xFFFFF4D1),
-    onSecondaryContainer: Color(0xFF5C4100),
+    secondaryContainer: Color(0xFFFFF0C7),
+    onSecondaryContainer: SateKuColors.darkBrown,
+    tertiary: peanutBrown,
+    onTertiary: Colors.white,
     surface: surface,
     onSurface: textPrimary,
     onSurfaceVariant: textMuted,
     error: errorColor,
-    onError: onRed,
+    onError: Colors.white,
     errorContainer: errorContainer,
-    onErrorContainer: Color(0xFF7F1D1D),
+    onErrorContainer: SateKuColors.darkBrown,
     outline: border,
   );
 
@@ -64,17 +69,17 @@ ThemeData _buildAppTheme() {
     colorScheme: colorScheme,
     scaffoldBackgroundColor: background,
     appBarTheme: const AppBarTheme(
-      backgroundColor: primaryRed,
-      foregroundColor: onRed,
+      backgroundColor: primaryOrange,
+      foregroundColor: onPrimary,
       elevation: 0,
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
-        color: onRed,
+        color: onPrimary,
         fontSize: 18,
-        fontWeight: FontWeight.w700,
+        fontWeight: FontWeight.w800,
       ),
-      iconTheme: IconThemeData(color: onRed),
+      iconTheme: IconThemeData(color: onPrimary),
     ),
     cardTheme: CardThemeData(
       color: surface,
@@ -90,44 +95,44 @@ ThemeData _buildAppTheme() {
       fillColor: inputFill,
       labelStyle: const TextStyle(color: textMuted),
       hintStyle: TextStyle(color: textMuted.withValues(alpha: 0.78)),
-      prefixIconColor: textMuted,
-      suffixIconColor: textMuted,
+      prefixIconColor: peanutBrown,
+      suffixIconColor: peanutBrown,
       contentPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
       border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(20),
         borderSide: const BorderSide(color: border),
       ),
       enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(20),
         borderSide: const BorderSide(color: border),
       ),
       focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(28),
-        borderSide: const BorderSide(color: primaryRed, width: 1.5),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: primaryOrange, width: 1.6),
       ),
       errorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(20),
         borderSide: const BorderSide(color: errorColor),
       ),
       focusedErrorBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(28),
-        borderSide: const BorderSide(color: errorColor, width: 1.5),
+        borderRadius: BorderRadius.circular(20),
+        borderSide: const BorderSide(color: errorColor, width: 1.6),
       ),
       disabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(20),
         borderSide: BorderSide(color: border.withValues(alpha: 0.6)),
       ),
     ),
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
-        backgroundColor: primaryRed,
-        foregroundColor: onRed,
-        disabledBackgroundColor: border,
+        backgroundColor: primaryOrange,
+        foregroundColor: onPrimary,
+        disabledBackgroundColor: const Color(0xFFE7D3BE),
         disabledForegroundColor: textMuted,
         elevation: 0,
         textStyle: const TextStyle(
           fontSize: 15,
-          fontWeight: FontWeight.w700,
+          fontWeight: FontWeight.w800,
           letterSpacing: 0.15,
         ),
         shape: const StadiumBorder(),
@@ -135,43 +140,45 @@ ThemeData _buildAppTheme() {
     ),
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
-        foregroundColor: primaryRed,
-        side: const BorderSide(color: Color(0xFFE3B8B8)),
+        foregroundColor: peanutBrown,
+        side: const BorderSide(color: Color(0xFFDFB891)),
         textStyle: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700),
         shape: const StadiumBorder(),
       ),
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-        foregroundColor: primaryRed,
+        foregroundColor: primaryOrange,
         disabledForegroundColor: textMuted.withValues(alpha: 0.6),
         textStyle: const TextStyle(fontWeight: FontWeight.w700),
       ),
     ),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: primaryRed),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: primaryOrange,
+    ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: surface,
       surfaceTintColor: Colors.transparent,
-      indicatorColor: const Color(0xFFFDECEC),
+      indicatorColor: SateKuColors.warmTint,
       height: 68,
       iconTheme: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) {
-          return const IconThemeData(color: primaryRed);
+          return const IconThemeData(color: primaryOrange);
         }
         return const IconThemeData(color: textMuted);
       }),
       labelTextStyle: WidgetStateProperty.resolveWith((states) {
         if (states.contains(WidgetState.selected)) {
           return const TextStyle(
-            color: primaryRed,
+            color: primaryOrange,
             fontSize: 11.5,
-            fontWeight: FontWeight.w700,
+            fontWeight: FontWeight.w800,
           );
         }
         return const TextStyle(
           color: textMuted,
           fontSize: 11.5,
-          fontWeight: FontWeight.w500,
+          fontWeight: FontWeight.w600,
         );
       }),
     ),
@@ -213,7 +220,7 @@ class _WarungSateAppState extends State<WarungSateApp> {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Warung Sate Ayam Annie',
+      title: 'SateKu - Warung Sate Ayam Annie',
       debugShowCheckedModeBanner: false,
       theme: _buildAppTheme(),
       builder: (context, child) {
@@ -223,16 +230,16 @@ class _WarungSateAppState extends State<WarungSateApp> {
             final isWide = constraints.maxWidth > 460;
             if (!isWide) return child;
             return ColoredBox(
-              color: const Color(0xFFEBE4DC),
+              color: const Color(0xFFEFE2CC),
               child: Center(
                 child: Container(
                   constraints: const BoxConstraints(maxWidth: 430),
                   clipBehavior: Clip.antiAlias,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFFAF6F2),
+                    color: SateKuColors.cream,
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.09),
+                        color: SateKuColors.darkBrown.withValues(alpha: 0.14),
                         blurRadius: 28,
                         offset: const Offset(0, 8),
                       ),
@@ -252,7 +259,69 @@ class _WarungSateAppState extends State<WarungSateApp> {
               message: widget.initError!,
               isError: true,
             )
-          : _AuthGate(authService: _authService!),
+          : _AppEntryFlow(authService: _authService!),
+    );
+  }
+}
+
+enum _EntryStage { splash, onboarding, auth }
+
+/// Alur pembuka aplikasi:
+/// **Splash Screen** → **Onboarding (3 halaman)** → **AuthGate (Login/Register)**.
+class _AppEntryFlow extends StatefulWidget {
+  const _AppEntryFlow({required this.authService});
+
+  final AuthService authService;
+
+  @override
+  State<_AppEntryFlow> createState() => _AppEntryFlowState();
+}
+
+class _AppEntryFlowState extends State<_AppEntryFlow> {
+  _EntryStage _stage = _EntryStage.splash;
+
+  @override
+  Widget build(BuildContext context) {
+    final Widget child;
+    switch (_stage) {
+      case _EntryStage.splash:
+        child = SplashScreen(
+          key: const ValueKey('sateku-splash'),
+          onFinished: () {
+            if (!mounted) return;
+            setState(() => _stage = _EntryStage.onboarding);
+          },
+        );
+      case _EntryStage.onboarding:
+        child = OnboardingScreen(
+          key: const ValueKey('sateku-onboarding'),
+          onFinished: () {
+            if (!mounted) return;
+            setState(() => _stage = _EntryStage.auth);
+          },
+        );
+      case _EntryStage.auth:
+        child = _AuthGate(
+          key: const ValueKey('sateku-auth'),
+          authService: widget.authService,
+        );
+    }
+
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 520),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (widget, animation) {
+        final slide = Tween<Offset>(
+          begin: const Offset(0, 0.04),
+          end: Offset.zero,
+        ).animate(animation);
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(position: slide, child: widget),
+        );
+      },
+      child: child,
     );
   }
 }
@@ -260,7 +329,7 @@ class _WarungSateAppState extends State<WarungSateApp> {
 /// Gerbang sesi otomatis: memantau status login Firebase Auth dan
 /// mengarahkan ke halaman login atau memuat profil & role dari Firestore.
 class _AuthGate extends StatelessWidget {
-  const _AuthGate({required this.authService});
+  const _AuthGate({super.key, required this.authService});
 
   final AuthService authService;
 
@@ -273,31 +342,42 @@ class _AuthGate extends StatelessWidget {
           return const _LoadingScreen(message: 'Menyiapkan akun Anda...');
         }
 
-        return StreamBuilder<User?>(
-          stream: authService.authStateChanges,
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return const _LoadingScreen(message: 'Memeriksa sesi...');
-            }
+        return ValueListenableBuilder<bool>(
+          valueListenable: authService.isVerifyingLogin,
+          builder: (context, isVerifyingLogin, _) {
+            return StreamBuilder<User?>(
+              stream: authService.authStateChanges,
+              builder: (context, snapshot) {
+                if (isVerifyingLogin) {
+                  return LoginPage(authService: authService);
+                }
 
-            if (snapshot.hasError) {
-              return const _CenteredMessageScreen(
-                icon: Icons.error_outline_rounded,
-                title: 'Gagal Memeriksa Sesi',
-                message: 'Terjadi gangguan saat memeriksa status login.',
-                isError: true,
-              );
-            }
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const _LoadingScreen(message: 'Memeriksa sesi...');
+                }
 
-            final user = snapshot.data;
-            if (user == null) {
-              return LoginPage(authService: authService);
-            }
+                if (snapshot.hasError) {
+                  return const _CenteredMessageScreen(
+                    icon: Icons.error_outline_rounded,
+                    title: 'Gagal Memeriksa Sesi',
+                    message: 'Terjadi gangguan saat memeriksa status login.',
+                    isError: true,
+                  );
+                }
 
-            return _UserSessionView(
-              key: ValueKey(user.uid),
-              uid: user.uid,
-              authService: authService,
+                final user = authService.currentUser == null
+                    ? null
+                    : snapshot.data;
+                if (user == null) {
+                  return LoginPage(authService: authService);
+                }
+
+                return _UserSessionView(
+                  key: ValueKey(user.uid),
+                  uid: user.uid,
+                  authService: authService,
+                );
+              },
             );
           },
         );

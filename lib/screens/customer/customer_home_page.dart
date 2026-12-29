@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_kelompok_keren/models/menu_model.dart';
 import 'package:flutter_kelompok_keren/models/order_model.dart';
 import 'package:flutter_kelompok_keren/models/user_model.dart';
+import 'package:flutter_kelompok_keren/widgets/custom_animation.dart';
 import 'package:flutter_kelompok_keren/screens/customer/cart_tab.dart';
 import 'package:flutter_kelompok_keren/screens/customer/customer_beranda_tab.dart';
 import 'package:flutter_kelompok_keren/screens/customer/menu_catalog_tab.dart';
@@ -274,11 +275,11 @@ class _CustomerProfileTab extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: colors.primary,
+              gradient: SateKuColors.headerGradient,
               borderRadius: BorderRadius.circular(24),
               boxShadow: [
                 BoxShadow(
-                  color: colors.primary.withValues(alpha: 0.24),
+                  color: SateKuColors.darkBrown.withValues(alpha: 0.22),
                   blurRadius: 16,
                   offset: const Offset(0, 6),
                 ),
@@ -374,7 +375,7 @@ class _CustomerProfileTab extends StatelessWidget {
                 const Divider(indent: 54),
                 _ProfileMenuTile(
                   icon: Icons.shopping_bag_outlined,
-                  iconColor: const Color(0xFFB87800),
+                  iconColor: SateKuColors.peanutBrown,
                   label: 'Keranjang Belanja',
                   onTap: onOpenCart,
                 ),

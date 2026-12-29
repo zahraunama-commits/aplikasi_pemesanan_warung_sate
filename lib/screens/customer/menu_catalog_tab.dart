@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_kelompok_keren/models/menu_model.dart';
 import 'package:flutter_kelompok_keren/services/cart_service.dart';
 import 'package:flutter_kelompok_keren/services/menu_service.dart';
+import 'package:flutter_kelompok_keren/widgets/custom_animation.dart';
 import 'package:flutter_kelompok_keren/widgets/menu_card.dart';
 
 /// Tab Katalog & Pencarian Menu untuk POV Pelanggan.
@@ -357,14 +358,14 @@ class _CustomerRedHeader extends StatelessWidget {
     return Container(
       padding: EdgeInsets.fromLTRB(16, topPadding + 14, 16, 18),
       decoration: BoxDecoration(
-        color: colors.primary,
+        gradient: SateKuColors.headerGradient,
         borderRadius: const BorderRadius.vertical(
           bottom: Radius.circular(26),
         ),
         boxShadow: [
           BoxShadow(
-            color: colors.primary.withValues(alpha: 0.2),
-            blurRadius: 14,
+            color: SateKuColors.darkBrown.withValues(alpha: 0.22),
+            blurRadius: 16,
             offset: const Offset(0, 6),
           ),
         ],
@@ -520,15 +521,11 @@ class _PromoBanner extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        gradient: const LinearGradient(
-          colors: [Color(0xFFFFCA28), Color(0xFFFFB300)],
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-        ),
+        gradient: SateKuColors.bannerGradient,
         borderRadius: BorderRadius.circular(22),
         boxShadow: [
           BoxShadow(
-            color: const Color(0xFFFFB300).withValues(alpha: 0.28),
+            color: SateKuColors.satayOrange.withValues(alpha: 0.28),
             blurRadius: 14,
             offset: const Offset(0, 6),
           ),

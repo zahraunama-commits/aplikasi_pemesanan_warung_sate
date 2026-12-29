@@ -192,7 +192,7 @@ class _CustomerOrderHistoryTabState extends State<CustomerOrderHistoryTab> {
                     child: const Icon(
                       Icons.receipt_long_outlined,
                       size: 32,
-                      color: Color(0xFFB87800),
+                      color: Color(0xFF9B572C),
                     ),
                   ),
                   const SizedBox(height: 16),

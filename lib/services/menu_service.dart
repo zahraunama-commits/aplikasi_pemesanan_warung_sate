@@ -14,7 +14,7 @@ class MenuFailure implements Exception {
   String toString() => message;
 }
 
-/// Layanan baca real-time untuk koleksi Cloud Firestore `menus`.
+/// Layanan baca & tulis real-time untuk koleksi Cloud Firestore `menus`.
 class MenuService {
   MenuService({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
@@ -46,6 +46,181 @@ class MenuService {
         .where('isRecommended', isEqualTo: true)
         .snapshots()
         .map((snapshot) => _parseAndSortMenus(snapshot, featured: true));
+  }
+
+  /// Menambahkan dokumen menu baru ke koleksi `menus` menggunakan skema v2
+  /// sesuai `firestore.rules` (hanya diizinkan untuk akun `role: 'admin'`).
+  Future<void> createMenu({
+    required String name,
+    required double price,
+    required String category,
+    required String description,
+    String imageUrl = '',
+    bool isAvailable = true,
+    bool isPopular = false,
+    bool isRecommended = false,
+    double rating = 0.0,
+    int reviewCount = 0,
+  }) async {
+    final payload = _buildValidatedV2Payload(
+      name: name,
+      price: price,
+      category: category,
+      description: description,
+      imageUrl: imageUrl,
+      isAvailable: isAvailable,
+      isPopular: isPopular,
+      isRecommended: isRecommended,
+      rating: rating,
+      reviewCount: reviewCount,
+    );
+
+    try {
+      await _menusRef.add(payload);
+    } on FirebaseException catch (e) {
+      throw MenuFailure(mapErrorMessage(e), code: e.code);
+    } catch (e) {
+      debugPrint('MenuService.createMenu error: $e');
+      throw const MenuFailure('Gagal menambahkan menu. Silakan coba lagi.');
+    }
+  }
+
+  /// Memperbarui dokumen menu di koleksi `menus` dengan skema v2 lengkap
+  /// agar kompatibel dengan dokumen lama maupun baru (tanpa mencampur key).
+  Future<void> updateMenu({
+    required String menuId,
+    required String name,
+    required double price,
+    required String category,
+    required String description,
+    required String imageUrl,
+    required bool isAvailable,
+    required bool isPopular,
+    required bool isRecommended,
+    double rating = 0.0,
+    int reviewCount = 0,
+  }) async {
+    final payload = _buildValidatedV2Payload(
+      name: name,
+      price: price,
+      category: category,
+      description: description,
+      imageUrl: imageUrl,
+      isAvailable: isAvailable,
+      isPopular: isPopular,
+      isRecommended: isRecommended,
+      rating: rating,
+      reviewCount: reviewCount,
+    );
+
+    try {
+      await _menusRef.doc(menuId).set(payload);
+    } on FirebaseException catch (e) {
+      throw MenuFailure(mapErrorMessage(e), code: e.code);
+    } catch (e) {
+      debugPrint('MenuService.updateMenu error: $e');
+      throw const MenuFailure('Gagal memperbarui menu. Silakan coba lagi.');
+    }
+  }
+
+  /// Mengubah status ketersediaan (`isAvailable`) menu secara real-time.
+  /// Menggunakan skema v2 lengkap + `serverTimestamp` agar aman untuk dokumen
+  /// lama maupun v2 sesuai `firestore.rules`.
+  Future<void> toggleMenuAvailability({
+    required MenuModel menu,
+    required bool isAvailable,
+  }) {
+    final safeCategory = MenuModel.isValidCategory(menu.kategori)
+        ? menu.kategori
+        : MenuModel.kategoriUtama;
+    final rawImage = menu.imageUrl.trim();
+    final safeImage = (rawImage.isEmpty ||
+            rawImage.startsWith('https://') ||
+            rawImage.startsWith('http://'))
+        ? rawImage
+        : '';
+
+    return updateMenu(
+      menuId: menu.id,
+      name: menu.namaMenu,
+      price: menu.harga,
+      category: safeCategory,
+      description: menu.deskripsi,
+      imageUrl: safeImage,
+      isAvailable: isAvailable,
+      isPopular: menu.isPopular,
+      isRecommended: menu.isRecommended,
+      rating: menu.rating,
+      reviewCount: menu.reviewCount,
+    );
+  }
+
+  /// Menghapus dokumen menu dari koleksi `menus` (khusus admin).
+  Future<void> deleteMenu(String menuId) async {
+    try {
+      await _menusRef.doc(menuId).delete();
+    } on FirebaseException catch (e) {
+      throw MenuFailure(mapErrorMessage(e), code: e.code);
+    } catch (e) {
+      debugPrint('MenuService.deleteMenu error: $e');
+      throw const MenuFailure('Gagal menghapus menu. Silakan coba lagi.');
+    }
+  }
+
+  Map<String, dynamic> _buildValidatedV2Payload({
+    required String name,
+    required double price,
+    required String category,
+    required String description,
+    required String imageUrl,
+    required bool isAvailable,
+    required bool isPopular,
+    required bool isRecommended,
+    required double rating,
+    required int reviewCount,
+  }) {
+    final trimmedName = name.trim();
+    if (trimmedName.isEmpty || trimmedName.length > 100) {
+      throw const MenuFailure('Nama menu wajib diisi (maksimal 100 karakter).');
+    }
+    if (price.isNaN || price.isInfinite || price <= 0 || price > 100000000) {
+      throw const MenuFailure('Harga menu harus lebih dari 0.');
+    }
+    if (!MenuModel.isValidCategory(category)) {
+      throw const MenuFailure(
+        'Kategori harus salah satu dari: Utama, Pendamping, atau Minuman.',
+      );
+    }
+    final trimmedDescription = description.trim();
+    if (trimmedDescription.length > 500) {
+      throw const MenuFailure('Deskripsi maksimal 500 karakter.');
+    }
+    final trimmedImageUrl = imageUrl.trim();
+    if (trimmedImageUrl.length > 1000 ||
+        (trimmedImageUrl.isNotEmpty &&
+            !trimmedImageUrl.startsWith('https://') &&
+            !trimmedImageUrl.startsWith('http://'))) {
+      throw const MenuFailure(
+        'URL gambar harus kosong atau diawali http:// / https://.',
+      );
+    }
+
+    final safeRating = rating.clamp(0.0, 5.0).toDouble();
+    final safeReviewCount = reviewCount.clamp(0, 10000000);
+
+    return {
+      'name': trimmedName,
+      'description': trimmedDescription,
+      'price': price.round(),
+      'category': category,
+      'isPopular': isPopular,
+      'isRecommended': isRecommended,
+      'rating': safeRating,
+      'reviewCount': safeReviewCount,
+      'isAvailable': isAvailable,
+      'imageUrl': trimmedImageUrl,
+      'updatedAt': FieldValue.serverTimestamp(),
+    };
   }
 
   List<MenuModel> _parseAndSortMenus(
@@ -87,14 +262,14 @@ class MenuService {
               'Periksa internet Anda lalu coba lagi.';
         case 'permission-denied':
           return 'Akses ke katalog menu ditolak oleh aturan keamanan database. '
-              'Pastikan Anda sudah login dengan akun yang valid.';
+              'Pastikan Anda sudah login dengan akun admin yang valid.';
         case 'unauthenticated':
           return 'Sesi Anda telah berakhir. Silakan masuk kembali.';
         default:
-          return 'Gagal memuat daftar menu dari server. Silakan coba lagi.';
+          return 'Gagal memproses data menu di server. Silakan coba lagi.';
       }
     }
     debugPrint('MenuService error tak terduga: $error');
-    return 'Terjadi kesalahan saat memuat daftar menu. Silakan coba lagi.';
+    return 'Terjadi kesalahan saat memproses data menu. Silakan coba lagi.';
   }
 }

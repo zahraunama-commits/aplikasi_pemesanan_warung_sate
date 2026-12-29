@@ -103,9 +103,9 @@ class _OrderStatusStyle {
       return const _OrderStatusStyle(
         label: 'Dibatalkan',
         icon: Icons.cancel_rounded,
-        textColor: Color(0xFFA61E1E),
-        backgroundColor: Color(0xFFFDECEC),
-        borderColor: Color(0xFFF2BEBE),
+        textColor: Color(0xFFB8421B),
+        backgroundColor: Color(0xFFFFECE5),
+        borderColor: Color(0xFFF2C6B5),
       );
     }
 
