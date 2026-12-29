@@ -19,6 +19,9 @@ class OrderItemModel {
   final int qty;
   final double subtotal;
 
+  String get hargaFormatted => MenuModel.formatRupiah(hargaSnapshot);
+  String get subtotalFormatted => MenuModel.formatRupiah(subtotal);
+
   factory OrderItemModel.fromCartItem(CartItemModel item) {
     final unitPrice = item.menu.harga;
     return OrderItemModel(
@@ -68,6 +71,15 @@ class OrderItemModel {
     );
   }
 
+  static OrderItemModel? tryFromMap(dynamic raw) {
+    if (raw is! Map) return null;
+    try {
+      return OrderItemModel.fromMap(Map<String, dynamic>.from(raw));
+    } on FormatException {
+      return null;
+    }
+  }
+
   Map<String, dynamic> toMap() {
     return {
       'menuId': menuId,
@@ -81,29 +93,59 @@ class OrderItemModel {
 
 /// Model data pesanan untuk koleksi Cloud Firestore `orders/{orderId}`.
 ///
-/// Menyimpan field wajib:
-/// `userId`, `items`, `totalHarga`, `totalPorsi`, `status` (`'menunggu'`),
-/// `createdAt`, serta mendukung field opsional `namaPemesan`, `tipePesanan`,
-/// `nomorMeja`, dan `catatan` agar kompatibel dengan skema tim.
+/// Menggabungkan skema Checkout pelanggan (`userId`, `items`, `totalHarga`,
+/// `totalPorsi`, `status`, `createdAt`) dan utilitas Panel Admin (`isPending`,
+/// `countsAsRevenue`, `nextAllowedStatus`, `matchesFilter`, `isWritableStatus`).
 class OrderModel {
   const OrderModel({
     required this.id,
     required this.userId,
     required this.items,
     required this.totalHarga,
-    required this.totalPorsi,
     required this.status,
+    int? totalPorsi,
     this.namaPemesan = '',
     this.tipePesanan = '',
     this.nomorMeja = '',
     this.catatan = '',
     this.createdAt,
-  });
+  }) : _rawTotalPorsi = totalPorsi;
 
+  // Status kanonik (selaras dengan firestore.rules yang mengizinkan
+  // huruf kecil maupun kapitalisasi).
   static const String statusMenunggu = 'menunggu';
   static const String statusDiproses = 'diproses';
   static const String statusSelesai = 'selesai';
   static const String statusDibatalkan = 'dibatalkan';
+
+  /// Daftar status yang boleh ditulis ke Firestore sesuai `firestore.rules`.
+  static const List<String> allowedStatuses = [
+    'Menunggu',
+    'Diproses',
+    'Selesai',
+    'Dibatalkan',
+    statusMenunggu,
+    statusDiproses,
+    statusSelesai,
+    statusDibatalkan,
+  ];
+
+  // Label tab filter pada halaman Kelola Pesanan admin.
+  static const String filterSemua = 'Semua';
+  static const String filterPending = 'Pending';
+  static const String filterDiproses = 'Diproses';
+  static const String filterDiantar = 'Diantar';
+  static const String filterSelesai = 'Selesai';
+  static const String filterDibatalkan = 'Dibatalkan';
+
+  static const List<String> adminFilterTabs = [
+    filterSemua,
+    filterPending,
+    filterDiproses,
+    filterDiantar,
+    filterSelesai,
+    filterDibatalkan,
+  ];
 
   static const String tipeTakeAway = 'Take-away';
   static const String tipeDineIn = 'Dine-in';
@@ -127,13 +169,20 @@ class OrderModel {
   final String userId;
   final List<OrderItemModel> items;
   final double totalHarga;
-  final int totalPorsi;
+  final int? _rawTotalPorsi;
   final String status;
   final String namaPemesan;
   final String tipePesanan;
   final String nomorMeja;
   final String catatan;
   final DateTime? createdAt;
+
+  int get totalItemQty => items.fold(0, (acc, item) => acc + item.qty);
+
+  int get totalPorsi =>
+      (_rawTotalPorsi != null && _rawTotalPorsi > 0)
+          ? _rawTotalPorsi
+          : totalItemQty;
 
   String get shortId {
     final cleaned = id.trim();
@@ -148,8 +197,12 @@ class OrderModel {
   bool get isMenunggu =>
       normalizedStatus == 'menunggu' || normalizedStatus == 'pending';
 
+  bool get isPending => isMenunggu;
+
   bool get isDiproses =>
       normalizedStatus == 'diproses' || normalizedStatus == 'processing';
+
+  bool get isDiantar => normalizedStatus == 'diantar';
 
   bool get isSelesai =>
       normalizedStatus == 'selesai' || normalizedStatus == 'completed';
@@ -159,16 +212,34 @@ class OrderModel {
       normalizedStatus == 'cancelled' ||
       normalizedStatus == 'canceled';
 
-  bool get isActive => isMenunggu || isDiproses;
+  bool get isActive => isMenunggu || isDiproses || isDiantar;
+
+  /// Menentukan apakah pesanan dihitung sebagai pendapatan (mengecualikan batal).
+  bool get countsAsRevenue => !isDibatalkan;
 
   String get statusLabel {
     if (isMenunggu) return 'Menunggu';
     if (isDiproses) return 'Diproses';
+    if (isDiantar) return 'Diantar';
     if (isSelesai) return 'Selesai';
     if (isDibatalkan) return 'Dibatalkan';
     if (status.trim().isEmpty) return 'Menunggu';
     final trimmed = status.trim();
     return '${trimmed[0].toUpperCase()}${trimmed.substring(1)}';
+  }
+
+  /// Status berikutnya yang valid menurut `firestore.rules` untuk aksi cepat.
+  String? get nextAllowedStatus {
+    if (isPending) return statusDiproses;
+    if (isDiproses || isDiantar) return statusSelesai;
+    return null;
+  }
+
+  String get tipeDanMejaLabel {
+    if (tipePesanan == tipeDineIn && nomorMeja.trim().isNotEmpty) {
+      return 'Dine-in · Meja ${nomorMeja.trim()}';
+    }
+    return tipePesanan;
   }
 
   String get itemsSummary {
@@ -177,6 +248,31 @@ class OrderModel {
         items.take(2).map((item) => '${item.qty}× ${item.namaMenu}').join(', ');
     final remaining = items.length - 2;
     return remaining > 0 ? '$preview, +$remaining lainnya' : preview;
+  }
+
+  String get itemSummary => itemsSummary;
+
+  bool matchesFilter(String filter) {
+    switch (filter) {
+      case filterSemua:
+        return true;
+      case filterPending:
+        return isPending;
+      case filterDiproses:
+        return isDiproses;
+      case filterDiantar:
+        return isDiantar;
+      case filterSelesai:
+        return isSelesai;
+      case filterDibatalkan:
+        return isDibatalkan;
+      default:
+        return normalizedStatus == filter.trim().toLowerCase();
+    }
+  }
+
+  static bool isWritableStatus(String value) {
+    return allowedStatuses.contains(value);
   }
 
   /// Format tanggal & waktu lokal ke Bahasa Indonesia, mis. `28 Des 2026, 18:45`.
@@ -232,8 +328,6 @@ class OrderModel {
   }
 
   /// Payload untuk penulisan dokumen baru ke koleksi `orders`.
-  /// Selalu menyertakan `userId`, `items`, `totalHarga`, `totalPorsi`,
-  /// `status: 'menunggu'`, dan `createdAt: FieldValue.serverTimestamp()`.
   Map<String, dynamic> toCreateMap() {
     final trimmedName = namaPemesan.trim();
     final trimmedTipe = tipePesanan.trim();
@@ -256,7 +350,7 @@ class OrderModel {
   }
 
   /// Membaca dokumen `orders/{orderId}` secara aman agar satu dokumen rusak
-  /// tidak mematahkan seluruh daftar Pesanan Saya.
+  /// tidak mematahkan seluruh daftar pesanan.
   static OrderModel? tryFromFirestore(
     DocumentSnapshot<Map<String, dynamic>> doc,
   ) {
@@ -294,12 +388,13 @@ class OrderModel {
 
     final parsedItems = <OrderItemModel>[];
     for (final rawItem in rawItems) {
-      if (rawItem is! Map) {
-        throw const FormatException('Elemen items bukan map.');
+      final item = OrderItemModel.tryFromMap(rawItem);
+      if (item != null) {
+        parsedItems.add(item);
       }
-      parsedItems.add(
-        OrderItemModel.fromMap(Map<String, dynamic>.from(rawItem)),
-      );
+    }
+    if (parsedItems.isEmpty) {
+      throw const FormatException('Tidak ada elemen items yang valid.');
     }
 
     final computedPorsi =

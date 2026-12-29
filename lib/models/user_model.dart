@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/foundation.dart';
 
 /// Model data pengguna untuk koleksi Cloud Firestore `users/{uid}`.
 class UserModel {
@@ -25,6 +26,19 @@ class UserModel {
   /// Memastikan nilai `role` hanya berupa `'customer'` atau `'admin'`.
   static bool isValidRole(String? value) {
     return value == roleCustomer || value == roleAdmin;
+  }
+
+  /// Membaca dokumen `users/{uid}` secara aman agar 1 dokumen rusak tidak
+  /// mematahkan daftar pelanggan pada Panel Admin.
+  static UserModel? tryFromFirestore(
+    DocumentSnapshot<Map<String, dynamic>> doc,
+  ) {
+    try {
+      return UserModel.fromFirestore(doc);
+    } on FormatException catch (e) {
+      debugPrint('Dokumen users/${doc.id} dilewati (format tidak valid): $e');
+      return null;
+    }
   }
 
   /// Membaca dokumen `users/{uid}` dari Firestore secara ketat.

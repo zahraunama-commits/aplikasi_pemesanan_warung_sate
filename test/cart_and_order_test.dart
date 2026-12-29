@@ -29,8 +29,8 @@ class _FakeOrderService implements OrderService {
       id: 'order-abc123',
       userId: userId,
       items: items,
-      totalHarga: items.fold(0, (acc, e) => acc + e.subtotal),
-      totalPorsi: items.fold(0, (acc, e) => acc + e.qty),
+      totalHarga: items.fold<double>(0, (acc, e) => acc + e.subtotal),
+      totalPorsi: items.fold<int>(0, (acc, e) => acc + e.qty),
       status: OrderModel.statusMenunggu,
       namaPemesan: namaPemesan,
       tipePesanan: tipePesanan,
@@ -43,6 +43,16 @@ class _FakeOrderService implements OrderService {
   @override
   Stream<List<OrderModel>> watchUserOrders(String userId) =>
       const Stream<List<OrderModel>>.empty();
+
+  @override
+  Stream<List<OrderModel>> watchOrders() =>
+      const Stream<List<OrderModel>>.empty();
+
+  @override
+  Future<void> updateOrderStatus({
+    required String orderId,
+    required String status,
+  }) async {}
 }
 
 void main() {
